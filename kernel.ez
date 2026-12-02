@@ -1,0 +1,178 @@
+fn getwdef(h, k, d) {
+    ret haskey(k, h) ? h{k} : d;
+}
+
+fn splitFill(sep, str, lim) {
+    def res = split(sep, str, lim);
+    while (len(res) < lim)
+        push(res, '');
+    ret res;
+}
+
+fn look_int(rid, rm, roomst, short) {
+    def descr = getwdef(rm, 'd', 'no room #' . rid);
+    def (res, long) = splitFill('\|', descr, 2);
+    $res = paint(res, 'H');
+    if (short) {
+        short = 0;
+        for (vis : cur{'user'}{'seen'})
+            if (eq(vis, rid))
+                short = 1;
+    }
+    if (!eq(long, '') && !short)
+        res .= "\n" . long;
+    def objdescr = [];
+    for (rob : getwdef(roomst, 'o', []))
+        push(objdescr, paint(rob[2], 'O'));
+    if (len(objdescr) > 0)
+        $res .= "\n" . msg('hereare', join(', ', objdescr));
+    def flags = getwdef(rm, 'f', {});
+    def loner = getwdef(flags, 'loner', 0);
+    def uid = cur{'uid'};
+    for (u : keys(roomst{'u'})) {
+        if (eq(u, uid))
+            cont;
+        def urec = roomst{'u'}{u};
+        if (!isExpiring(urec[1])) {
+            def udescr = msg(isAwake($urec[1]) ? 'hereuser' : 'heresleep', $urec[0]);
+            if (!loner)
+                res .= "\n" . paint(udescr, 'U');
+        } else
+            expireChar(u, rid, roomst);
+    }
+    markSeen(rid);
+    ret res;
+}
+
+#######################
+
+fn z_haveGender(args) {
+    ret eq(cur{'userd'}{'g'}, args[0]);
+}
+
+fn z_haveObj(args) {
+    def args0 = splitFill('=', args[0], 2);
+    def (obj, state) = args0;
+    if (eq(state, '') && len(args) > 1)
+        state = args[1];
+    obj = withzone(obj);
+    ret hasObj(cur{'user'}, obj, state) >= 0;
+}
+
+fn z_hereObj(args) {
+    def (obj, state) = splitFill('=', args[0], 2);
+    if (eq(state, '') && len(args) > 1)
+        state = args[1];
+    ret hasObj(cur{'roomst'}, obj, state) >= 0;
+}
+
+fn z_inv() {
+    def objdescr = [];
+    for (o : getwdef(cur{'user'}, 'o', []))
+        push(objdescr, o[2]);
+    if (len(objdescr) == 0)
+        ret msg('inv-none');
+    ret msg('inv', join(', ', objdescr));
+}
+
+fn z_look() {
+    ret look_int(cur{'rid'}, cur{'room'}, cur{'roomst'}, 0);
+}
+
+fn z_objState(args) {
+    def (target, change) = args;
+    def (msg, what, obj, proto) = objFromRoom(target, 1);
+    if (!obj)
+        ret msg;
+    obj[1] = change;
+    obj[2] = proto{'d'}[change];
+    roomstate(cur{'rid'}, cur{'roomst'});
+    ret msg('ok');
+}
+
+fn z_reset() {
+    if (len(cur{'user'}{'o'}) > 0)
+        ret msg('nouserrst');
+    handle(cur{'userd'}{'h'}, '!del');
+    user(cur{'uid'}, '!del');
+    userdata(cur{'uid'}, '!del');
+    ret msg('userreset');
+}
+
+fn z_say(phrase) {
+    phrase = trim(phrase);
+    def lastchr = ss(phrase, -1);
+    def msg = eq(lastchr, '?') ? 'asked' : eq(lastchr, '!') ? 'excld' : 'said';
+    ret msg(msg, phrase);
+}
+
+fn z_social(arg) {
+    if (!isarray(arg))
+        ret msg('', arg);
+    def whom = shift(arg);
+    def case = 3;
+    if (match('\d+', arg[len(arg)-1]))
+        case = pop(arg);
+    def action = msgrand(join(' ', arg));
+    def (whomid, nameCase) = hereUser(whom, case);
+    if (whomid == 0)
+        ret msg('nouserhere', whom);
+    ret msg('social' . case, action, whomid, whom);
+}
+
+fn z_teleport(where) {
+    where = withzone(where);
+    def newroom = room(where);
+    def newrs = roomstate(where);
+    def newLook = look_int(where, newroom, newrs, 1);
+    def uhandle = cur{'userd'}{'h'};
+    def uid = cur{'uid'};
+    cur{'user'}{'rm'} = where;
+    user(uid, cur{'user'});
+    def userinroom = cur{'roomst'}{'u'}{uid};
+    delkey(cur{'roomst'}{'u'}, uid);
+    roomstate(cur{'rid'}, cur{'roomst'});
+    userinroom[1] = cur{'ts'};
+    newrs{'u'}{uid} = userinroom;
+    roomstate(where, newrs);
+    msg('exits', uhandle);
+    cur{'rid'} = where;
+    cur{'room'} = newroom;
+    cur{'roomst'} = newrs;
+    msg('enters', uhandle);
+    ret newLook;
+}
+
+fn z_walk(userdir) {
+    userdir = lower(userdir);
+    for (way : cur{'room'}{'w'}) {
+        def (dir0, tail) = splitFill(' ', way, 2);
+        dir0 = subst(dir0, '^\.', '');
+        def (dir, rulestr) = splitFill('\?', dir0, 2);
+        if (!eq(dir, userdir))
+            cont;
+        if (!eq(rulestr, '')) {
+            def rule = split('\|', rulestr);
+            def predicate = shift(rule);
+            if (!callname('z_' . predicate, [rule]))
+                cont;
+        }
+        def (tgt, msg) = splitFill('\|', tail, 2);
+        if (!eq(tgt, ''))
+            msg = z_teleport(tgt) . (eq(msg, '') ? '' : "\n");
+        ret msgrand(msg);
+    }
+    ret msg('noway');
+}
+
+fn z_ways() {
+    def res = {};
+    for (way : cur{'room'}{'w'}) {
+        def dir = subst(way, '\s.*', '');
+        if (!eq(ss(dir, 0, 1), '.'))
+            res{subst(dir, '\|.*', '')} = 1;
+    }
+    ret msg('ways', join(', ', keys(res)));
+}
+
+def kernelEndVariable = 1;

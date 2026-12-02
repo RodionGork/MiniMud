@@ -109,7 +109,7 @@ wizpwd JE0PPA
 !obj pass:пропуск,карта|карту белая карта-пропуск|сломанный школьный пропуск #s:park #init:1
 !room pondm Чёрное Болото|Это тёмное болото и здесь сидит Лягух-Царевич.
 !room pondf Зелёное Болото|Это светлое болото и здесь сидит Лягушка-Царевна.
-!way park св?haveGender|f pondf
+!way park св?haveGender|m pondf
 !way park св pondm
 !way pondm ю park
 !way pondf ю park

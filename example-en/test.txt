@@ -14,6 +14,7 @@
 !cmd * ready Banzai! :)
 !cmd * pinch\s+(\S+) @social $1 pinched
 !cmd * kiss\s+(\S+) @social $1 kissed
+!cmd * blush @social !$u blushed...
 !cmd * haha You laugh heartily: ha-ha-ha!
 !cmd * myself\s+(\S.*) @chdescr $1
 !cmd * killself @reset
@@ -49,6 +50,7 @@
 !msg userreset Hooray, character deleted! And what next?
 !msg nocmd Sorry, I don't understand that|Unknown command
 !msg social You $1 $2
+!msg social3 $u $1 $v3
 !msg funny (so funny)
 !msg ways You see ways to: $1
 !msg ok Ok|Done|All right
@@ -91,6 +93,10 @@ look
   to the buildings of Polytech - and also for studies of hydraulic engineers.
 !way tower sw parkcrs
 !way tower in?hereObj|towerdoor|0 towerin
+!cmd tower enter\s+door [hereObj towerdoor=0] @teleport towerin
+!cmd tower enter\s+door But the door is closed!
+!cmd tower break\s+door [hereObj towerdoor=1] You break into door; @teleport towerin
+!cmd tower break\s+door But the door is open anyway...
 !obj towerdoor:door Door, wide open | Wooden door, closed #noget #s:tower #init:1
 !room towerin Inside Water Tower|Creaky iron staircase spirals up here. The only door leads outwards.
 !way towerin out tower
