@@ -42,6 +42,36 @@ fn look_int(rid, rm, roomst, short) {
 
 #######################
 
+fn z_chdescr(descr) {
+    cur{'userd'}{'d'} = descr;
+    userdata(cur{'uid'}, cur{'userd'});
+    ret msg("descrchanged");
+}
+
+fn z_chgender(gen) {
+    gen = ss(gen, 0, 1);
+    cur{'userd'}{'g'} = gen;
+    userdata(cur{'uid'}, cur{'userd'});
+    ret msg('gender.' . gen);
+}
+
+fn z_chname(cases) {
+    def nom = shift(cases);
+    if (handle(nom))
+        ret msg('nameexists');
+    handle(cur{'userd'}{'h'}, '!del');
+    handle(nom, cur{'uid'});
+    cur{'userd'}{'n'} = join(' ', cases);
+    cur{'userd'}{'h'} = nom;
+    userdata(cur{'uid'}, cur{'userd'});
+    def userinroom = cur{'roomst'}{'u'}{cur{'uid'}};
+    userinroom[0] = nom;
+    userinroom[2] = cur{'userd'}{'n'};
+    roomstate(cur{'rid'}, cur{'roomst'});
+    unshift(cases, nom);
+    ret msga('namechanged', cases);
+}
+
 fn z_drop(objname) {
     def (msge, what, obje, proto) = objFromUser(objname);
         if (!obje)
@@ -49,11 +79,11 @@ fn z_drop(objname) {
     user(cur{'uid'}, cur{'user'});
     if (haskey('nodrop', proto{'f'})) {
         def room = instObj(obje[0], proto);
-        ret msg(room ? 'disapp' : 'disint', what);
+        ret msga(room ? 'disapp' : 'disint', [what]);
     }
     push(cur{'roomst'}{'o'}, obje);
     roomstate(cur{'rid'}, cur{'roomst'});
-    ret msg('drop', what);
+    ret msga('drop', [what]);
 }
 
 fn z_examine(what) {
@@ -88,14 +118,14 @@ fn z_examine(what) {
 
 fn z_get(objname) {
     if (len(cur{'user'}{'o'}) >= maxObjInHands)
-        ret msg('nocapacity', you(2));
+        ret msga('nocapacity', [you(2)]);
     def (msge, what, obje, proto) = objFromRoom(objname);
     if (!obje)
         ret msge;
     roomstate(cur{'rid'}, cur{'roomst'});
     push(cur{'user'}{'o'}, obje);
     user(cur{'uid'}, cur{'user'});
-    ret msg('get', what);
+    ret msga('get', [what]);
 }
 
 fn z_give(args) {
@@ -105,18 +135,18 @@ fn z_give(args) {
         ret msge;
     def (whomid, nameCase) = hereUser($whom, 2);
     if (!whomid)
-        ret msg('nouserhere', whom);
+        ret msga('nouserhere', [whom]);
     def recipient = user(whomid);
     if (len(recipient{'o'}) >= maxObjInHands)
-        ret msg('nocapacity', whom) 
+        ret msga('nocapacity', [whom]) 
     user(cur{'uid'}, cur{'user'});
     if (haskey('nogive', proto{'f'})) {
         def room = instObj(what, proto);
-        ret msg('lost', what) . "\n" . msg(room ? 'disapp' : 'disint', what);
+        ret msga('lost', [what]) . "\n" . msga(room ? 'disapp' : 'disint', [what]);
     }
     push(recipient{'o'}, obje);
     user(whomid, recipient);
-    def res = msg('give', what, whomid, whom);
+    def res = msga('give', [what, whomid, whom]);
     if (eq(cur{'uid'}, whomid))
         res .= ' ' . msg('funny') ;
     ret res;
@@ -130,7 +160,7 @@ fn z_grant(oid) {
         ret 'No such object';
     push(cur{'user'}{'o'}, [oid, st, object{'d'}[st], object{'s'}]);
     user(cur{'uid'}, cur{'user'});
-    ret msg('granted', object{'d'}[st]);
+    ret msga('granted', [object{'d'}[st]]);
 }
 
 fn z_haveGender(args) {
@@ -159,7 +189,7 @@ fn z_inv() {
         push(objdescr, o[2]);
     if (len(objdescr) == 0)
         ret msg('inv-none');
-    ret msg('inv', join(', ', objdescr));
+    ret msga('inv', [join(', ', objdescr)]);
 }
 
 fn z_look() {
@@ -190,21 +220,21 @@ fn z_say(phrase) {
     phrase = trim(phrase);
     def lastchr = ss(phrase, -1);
     def m = eq(lastchr, '?') ? 'asked' : eq(lastchr, '!') ? 'excld' : 'said';
-    ret msg(m, phrase);
+    ret msga(m, [phrase]);
 }
 
 fn z_social(arg) {
     if (!isarray(arg))
-        ret msg('', arg);
+        ret msga('', [arg]);
     def whom = shift(arg);
     def case = 3;
-    if (match('\d+', arg[len(arg)-1]))
+    if (match(arg[len(arg)-1], '\d+'))
         case = pop(arg);
     def action = msgrand(join(' ', arg));
     def (whomid, nameCase) = hereUser(whom, case);
     if (whomid == 0)
-        ret msg('nouserhere', whom);
-    ret msg('social' . case, action, whomid, whom);
+        ret msga('nouserhere', [whom]);
+    ret msga('social' . case, [action, whomid, whom]);
 }
 
 fn z_teleport(where) {
@@ -222,11 +252,11 @@ fn z_teleport(where) {
     userinroom[1] = cur{'ts'};
     newrs{'u'}{uid} = userinroom;
     roomstate(where, newrs);
-    msg('exits', uhandle);
+    msga('exits', [uhandle]);
     cur{'rid'} = where;
     cur{'room'} = newroom;
     cur{'roomst'} = newrs;
-    msg('enters', uhandle);
+    msga('enters', [uhandle]);
     ret newLook;
 }
 
@@ -259,7 +289,7 @@ fn z_ways() {
         if (!eq(ss(dir, 0, 1), '.'))
             res{subst(dir, '\|.*', '')} = 1;
     }
-    ret msg('ways', join(', ', keys(res)));
+    ret msga('ways', [join(', ', keys(res))]);
 }
 
 def kernelEndVariable = 1;

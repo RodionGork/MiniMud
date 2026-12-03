@@ -231,6 +231,11 @@ sub msg {
     return $msg;
 }
 
+sub msga {
+	my ($m, $arr) = @_;
+	msg($m, @$arr);
+}
+
 sub msgrand {
     my @msg = split /\|/, $_[0];
     return $msg[int(rand(@msg))];
@@ -406,36 +411,5 @@ sub you {
 sub zone {
     my $src = $_[0] // $$cur{'rid'};
     return $src =~ s/\..*//r;
-}
-
-sub z_chdescr {
-    $$cur{'userd'}{'d'} = $_[0];
-    userdata($$cur{'uid'}, $$cur{'userd'});
-    return msg("descrchanged");
-}
-
-sub z_chgender {
-    my $gen = substr $_[0], 0, 1;
-    $$cur{'userd'}{'g'} = $gen;
-    userdata($$cur{'uid'}, $$cur{'userd'});
-    return msg("gender.$gen");
-}
-
-sub z_chname {
-    my @cases = @{$_[0]};
-    my $nom = shift @cases;
-    if (handle($nom)) {
-        return (msg('nameexists'), 1);
-    }
-    handle($$cur{'userd'}{'h'}, '!del');
-    handle($nom, $$cur{'uid'});
-    $$cur{'userd'}{'n'} = join(' ', @cases);
-    $$cur{'userd'}{'h'} = $nom;
-    userdata($$cur{'uid'}, $$cur{'userd'});
-    my $userinroom = $$cur{'roomst'}{'u'}{$$cur{'uid'}};
-    $$userinroom[0] = $nom;
-    $$userinroom[2] = $$cur{'userd'}{'n'};
-    roomstate($$cur{'rid'}, $$cur{'roomst'});
-    return msg('namechanged', $nom, @cases);
 }
 
