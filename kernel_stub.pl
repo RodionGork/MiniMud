@@ -7,6 +7,8 @@ require 'dbsql.pl';
 require 'utils.pl';
 require 'wizard.pl';
 
+use Carp; $SIG{__DIE__} = sub { warn Carp::longmess(@_); };
+
 my $lang = $ENV{'MUD_LANG'} // '';
 if ($lang) {
     require "lang-$lang.pl";
@@ -286,10 +288,10 @@ sub objFromUser {
     my $what = $_[0];
     my $user = $$cur{'user'};
     my $idx = hasObj($user, $what);
-    return msg('haveno', $what) if ($idx < 0);
+    return [msg('haveno', $what), 0, 0, 0] if ($idx < 0);
     my $obj = splice @{$$user{'o'}}, $idx, 1;
     my $proto = obj($$obj[0]);
-    return '', $what, $obj, $proto;
+    return ['', $what, $obj, $proto];
 }
 
 sub objNameMatch {
@@ -436,90 +438,4 @@ sub z_chname {
     roomstate($$cur{'rid'}, $$cur{'roomst'});
     return msg('namechanged', $nom, @cases);
 }
-
-sub z_drop {
-    my ($msg, $what, $obj, $proto) = objFromUser($_[0]);
-    return $msg unless defined($obj);
-    user($$cur{'uid'}, $$cur{'user'});
-    if (exists $$proto{'f'}{'nodrop'}) {
-        my $room = instObj($$obj[0], $proto);
-        return msg($room ? 'disapp' : 'disint', $what);
-    } else {
-        push @{$$cur{'roomst'}{'o'}}, $obj;
-        roomstate($$cur{'rid'}, $$cur{'roomst'});
-        return msg('drop', $what);
-    }
-}
-
-sub z_examine {
-    my $what = $_[0];
-    if ($what eq 'here') {
-        my $rd = roomdescr($$cur{'rid'});
-        return $rd || msg('nodescr');
-    }
-    my $oid = '';
-    my $roomst = $$cur{'roomst'};
-    my $idx = hasObj($roomst, $what);
-    if ($idx >= 0) {
-        $oid = $$roomst{'o'}[$idx][0];
-    } else {
-        my $user = $$cur{'user'};
-        $idx = hasObj($user, $what);
-        $oid = $$user{'o'}[$idx][0] unless $idx < 0;
-    }
-    if ($oid) {
-        my $descr = objdescr($oid);
-        return $descr // msg('nodescr');
-    }
-    my $ud;
-    if ($what eq 'self') {
-        $ud = $$cur{'userd'};
-    } else {
-        my ($uid, undef) = @{hereUser($what, 3)};
-        return msg('noobj') if !$uid;
-        $ud = userdata($uid);
-    }
-    return $$ud{'d'} || msg('nodescr');
-}
-
-sub z_get {
-    return msg('nocapacity', you(2)) if @{$$cur{'user'}{'o'}} >= $maxObjInHands;
-    my ($msg, $what, $obj, $proto) = @{objFromRoom($_[0])};
-    return $msg unless $obj;
-    roomstate($$cur{'rid'}, $$cur{'roomst'});
-    push @{$$cur{'user'}{'o'}}, $obj;
-    user($$cur{'uid'}, $$cur{'user'});
-    return msg('get', $what);
-}
-
-sub z_give {
-    my ($objword, $whom) = @{$_[0]};
-    my ($msg, $what, $obj, $proto) = objFromUser($objword);
-    return $msg unless defined($obj);
-    my ($whomid, $nameCase) = @{hereUser($whom, 2)};
-    return msg('nouserhere', $whom) unless $whomid;
-    my $recipient = user($whomid);
-    return msg('nocapacity', $whom) if @{$$recipient{'o'}} >= $maxObjInHands;
-    user($$cur{'uid'}, $$cur{'user'});
-    if (exists $$proto{'f'}{'nogive'}) {
-        my $room = instObj($what, $proto);
-        return msg('lost', $what) . "\n" . msg($room ? 'disapp' : 'disint', $what);
-    }
-    push @{$$recipient{'o'}}, $obj;
-    user($whomid, $recipient);
-    my $res = msg('give', $what, $whomid, $whom);
-    $res .= ' ' . msg('funny') if $$cur{'uid'} eq $whomid;
-    return $res;
-}
-
-sub z_grant {
-    my $oid = withzone($_[0]);
-    my $st = 0;
-    my $obj = obj($oid);
-    return 'No such object' unless ($obj);
-    push @{$$cur{'user'}{'o'}}, [$oid, $st, $$obj{'d'}[$st], $$obj{'s'}];
-    user ($$cur{'uid'}, $$cur{'user'});
-    return msg('granted', $$obj{'d'}[$st]);
-}
-
 

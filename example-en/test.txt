@@ -39,6 +39,7 @@
 !msg noobj Here is nothing like that!
 !msg nodescr You see nothing special
 !msg noget You can't take this!
+!msg nocapacity Too many objects in hands already!
 !msg haveno You have nothing like that!
 !msg nouserhere You don't see such $1 here!
 !msg noway You can't pass there|There is no way

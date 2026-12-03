@@ -1,7 +1,3 @@
-fn getwdef(h, k, d) {
-    ret haskey(k, h) ? h{k} : d;
-}
-
 fn splitFill(sep, str, lim) {
     def res = split(sep, str, lim);
     while (len(res) < lim)
@@ -46,6 +42,97 @@ fn look_int(rid, rm, roomst, short) {
 
 #######################
 
+fn z_drop(objname) {
+    def (msge, what, obje, proto) = objFromUser(objname);
+        if (!obje)
+            ret msge;
+    user(cur{'uid'}, cur{'user'});
+    if (haskey('nodrop', proto{'f'})) {
+        def room = instObj(obje[0], proto);
+        ret msg(room ? 'disapp' : 'disint', what);
+    }
+    push(cur{'roomst'}{'o'}, obje);
+    roomstate(cur{'rid'}, cur{'roomst'});
+    ret msg('drop', what);
+}
+
+fn z_examine(what) {
+    if (eq(what, 'here')) {
+        def rd = roomdescr(cur{'rid'});
+        ret rd ? rd : msg('nodescr');
+    }
+    def oid = 0;
+    def roomst = cur{'roomst'};
+    def idx = hasObj(roomst, what);
+    if (idx >= 0)
+        oid = roomst{'o'}[idx][0];
+    else {
+        def usr = cur{'user'};
+        idx = hasObj(usr, what);
+        if (idx >= 0)
+            oid = usr{'o'}[idx][0];
+    }
+    if (oid) {
+        def descr = objdescr(oid);
+        ret descr ? descr : msg('nodescr');
+    }
+    def ud = cur{'userd'};
+    if (!eq(what, 'self')) {
+        def (uid, name) = hereUser(what, 3);
+        if (!uid)
+            ret msg('noobj');
+        ud = userdata(uid);
+    }
+    ret ud{'d'} ? ud{'d'} : msg('nodescr');
+}
+
+fn z_get(objname) {
+    if (len(cur{'user'}{'o'}) >= maxObjInHands)
+        ret msg('nocapacity', you(2));
+    def (msge, what, obje, proto) = objFromRoom(objname);
+    if (!obje)
+        ret msge;
+    roomstate(cur{'rid'}, cur{'roomst'});
+    push(cur{'user'}{'o'}, obje);
+    user(cur{'uid'}, cur{'user'});
+    ret msg('get', what);
+}
+
+fn z_give(args) {
+    def (objword, whom) = args;
+    def (msge, what, obje, proto) = objFromUser(objword);
+    if (!obje)
+        ret msge;
+    def (whomid, nameCase) = hereUser($whom, 2);
+    if (!whomid)
+        ret msg('nouserhere', whom);
+    def recipient = user(whomid);
+    if (len(recipient{'o'}) >= maxObjInHands)
+        ret msg('nocapacity', whom) 
+    user(cur{'uid'}, cur{'user'});
+    if (haskey('nogive', proto{'f'})) {
+        def room = instObj(what, proto);
+        ret msg('lost', what) . "\n" . msg(room ? 'disapp' : 'disint', what);
+    }
+    push(recipient{'o'}, obje);
+    user(whomid, recipient);
+    def res = msg('give', what, whomid, whom);
+    if (eq(cur{'uid'}, whomid))
+        res .= ' ' . msg('funny') ;
+    ret res;
+}
+
+fn z_grant(oid) {
+    oid = withzone(oid);
+    def st = 0;
+    def object = obj(oid);
+    if (!object)
+        ret 'No such object';
+    push(cur{'user'}{'o'}, [oid, st, object{'d'}[st], object{'s'}]);
+    user(cur{'uid'}, cur{'user'});
+    ret msg('granted', object{'d'}[st]);
+}
+
 fn z_haveGender(args) {
     ret eq(cur{'userd'}{'g'}, args[0]);
 }
@@ -81,11 +168,11 @@ fn z_look() {
 
 fn z_objState(args) {
     def (target, change) = args;
-    def (msg, what, obj, proto) = objFromRoom(target, 1);
-    if (!obj)
-        ret msg;
-    obj[1] = change;
-    obj[2] = proto{'d'}[change];
+    def (msge, what, obje, proto) = objFromRoom(target, 1);
+    if (!obje)
+        ret msge;
+    obje[1] = change;
+    obje[2] = proto{'d'}[change];
     roomstate(cur{'rid'}, cur{'roomst'});
     ret msg('ok');
 }
@@ -102,8 +189,8 @@ fn z_reset() {
 fn z_say(phrase) {
     phrase = trim(phrase);
     def lastchr = ss(phrase, -1);
-    def msg = eq(lastchr, '?') ? 'asked' : eq(lastchr, '!') ? 'excld' : 'said';
-    ret msg(msg, phrase);
+    def m = eq(lastchr, '?') ? 'asked' : eq(lastchr, '!') ? 'excld' : 'said';
+    ret msg(m, phrase);
 }
 
 fn z_social(arg) {
@@ -157,10 +244,10 @@ fn z_walk(userdir) {
             if (!callname('z_' . predicate, [rule]))
                 cont;
         }
-        def (tgt, msg) = splitFill('\|', tail, 2);
+        def (tgt, msge) = splitFill('\|', tail, 2);
         if (!eq(tgt, ''))
-            msg = z_teleport(tgt) . (eq(msg, '') ? '' : "\n");
-        ret msgrand(msg);
+            msge = z_teleport(tgt) . (eq(msge, '') ? '' : "\n");
+        ret msgrand(msge);
     }
     ret msg('noway');
 }
