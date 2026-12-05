@@ -90,6 +90,10 @@ sub trim {
     return $_[0];
 }
 
+sub unixtimesec {
+    return time();
+}
+
 sub user { return kvop('u', @_); }
 
 sub userdata { return kvop('ud', @_); }

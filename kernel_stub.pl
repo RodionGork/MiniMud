@@ -158,7 +158,7 @@ sub instObj {
     return '' if (!$start);
     my $state = $$proto{'f'}{'init'} // 0;
     my @places = split ',', $start;
-    my $room = withzone($places[int(rand(@places))], $oid);
+    my $room = withzone2($places[int(rand(@places))], $oid);
     my $err = putObjInt($room, $oid, $state);
     if ($err) {
         print "$err\n";
@@ -211,7 +211,7 @@ sub msg {
         my $person = $$cur{'userd'}{'h'};
         my $msg1 = $msg;
         $msg1 =~ s/\$u/$person/;
-        $person = you();
+        $person = you(0);
         $msg =~ s/\$u/$person/;
         if (defined(&amendMsg)) {
             $msg = amendMsg($msg, 'p');
@@ -323,93 +323,5 @@ sub putObjInt {
     push @{$$roomst{'o'}}, [$oid, $st, $$obj{'d'}[$st], $$obj{'s'}];
     roomstate($rid, $roomst);
     return '';
-}
-
-sub randomHandle {
-    my @pref = ('zaya', 'ptec', 'pchol', 'wowk', 'lissa', 'luan', 'kyrin');
-    my $suff = 100;
-    while (1) {
-        my $h = $pref[int(rand(@pref))] . '-' . int(rand($suff));
-        return $h unless handle($h);
-        $suff *= 10;
-    }
-}
-
-sub reportEvents {
-    my ($uid, $user) = @_;
-    return '' unless $user;
-    my $res = join "\n", (map paint($_, 'E'), @{$$user{'ev'}});
-    $$user{'ev'} = [];
-    user($uid, $user);
-    return $res;
-}
-
-sub runCmd {
-    my ($uid, $cmd) = @_;
-    my ($verb, $tail) = splitAndFill(' ', $cmd, 2);
-    my $us = user($uid);
-    my $events = reportEvents($uid, $us);
-    return $events if $cmd eq 'chkevt';
-    return newUserComes($uid, $cmd) unless ($us);
-    $events .= "\n" if $events ne '';
-    my $ud = userdata($uid);
-    my $rid = $$us{'rm'};
-    my $room = room($rid) // {};
-    my $roomst = roomstate($rid) // {};
-    $cur = {'uid'=>$uid, 'user'=>$us, 'userd'=>$ud, 'rid'=>$rid, 'room'=>$room, 'roomst'=>$roomst, 'ts'=>time()};
-    my $wizard = ($$cur{'ts'} < ($$us{'wiz'}||0));
-    logCmd($cmd) unless ($wizard && substr($cmd, 0, 1) eq '!');
-    my @cmds = @{$$room{'c'} // []};
-    for my $c (@cmds) {
-        my $res = cmdMatchAndAct($$c[0], $cmd, $$c[1]);
-        return $events . $res if ($res);
-    }
-    @cmds = @{meta('cmds') // []};
-    for my $c (@cmds) {
-        my $res = cmdMatchAndAct($$c[0], $cmd, $$c[1]);
-        return $events . $res if ($res);
-    }
-    if ($verb eq 'wizpwd' && $tail eq $wizPwd) {
-        $$us{'wiz'} = $$cur{'ts'} + 600;
-        user($uid, $us);
-        return '10 min';
-    }
-    if ($wizard) {
-        my $firstLtr = substr $cmd, 0, 1;
-        return wizCmd(substr $cmd, 1) if ($firstLtr eq '!');
-        return inspect($cmd) if ($firstLtr eq '/');
-    }
-    return $events . msg('nocmd');
-}
-
-sub updateUserTimestamp {
-    my $roomst = $$cur{'roomst'};
-    my $uid = $$cur{'uid'};
-    if ($$cur{'ts'} - $$roomst{'u'}{$uid}[1] > $goSleepTime/2) {
-        $$roomst{'u'}{$uid}[1] = $$cur{'ts'};
-        roomstate($$cur{'rid'}, $roomst)
-    }
-}
-
-sub withzone {
-    return ($_[0] =~ /\./) ? $_[0] : zone($_[1]) . ".$_[0]";
-}
-
-sub you {
-    my $case = $_[0] // 0;
-    state @you;
-    unless (@you) {
-        my $youstr = msg('you');
-        @you = split / /, $youstr;
-        while (@you < 4) {
-            push @you, $you[0];
-        }
-    }
-    return $you[$case];
-}
-
-sub zone {
-    my $src = $_[0] // $$cur{'rid'};
-    return $src =~ s/\..*//r;
 }
 

@@ -40,7 +40,98 @@ fn look_int(rid, rm, roomst, short) {
     ret res;
 }
 
-#######################
+fn randomHandle() {
+    def noun = ['zaya', 'ptec', 'pchol', 'wowk', 'lissa', 'luan', 'kyrin', 'bear', 'schmel', 'zhook', 'tigra'];
+    def adj = ['happy', 'sad', 'jolly', 'jumping', 'hideous', 'proud', 'cute', 'stout', 'vulgar', 'creative', 'flying', 'cold', 'hot'];
+    while (1) {
+        def h = adj[int(rnd() * len(adj))] . '-' . noun[int(rnd() * len(noun))];
+        if (!handle(h))
+            ret h;
+    }
+}
+
+fn reportEvents(uid, usr) {
+    if (!usr)
+        ret '';
+    def evs = [];
+    for (e : usr{'ev'})
+        push(evs, paint(e, 'E'));
+    def res = join("\n", evs);
+    usr{'ev'} = [];
+    user(uid, usr);
+    ret res;
+}
+
+fn runCmd(uid, cmd) {
+    def (verb, tail) = splitFill(' ', cmd, 2);
+    def usr = user(uid);
+    def events = reportEvents(uid, usr);
+    if (eq(cmd, 'chkevt'))
+        ret events;
+    if (!usr)
+        ret newUserComes(uid, cmd);
+    if (!eq(events, ''))
+        events .= "\n";
+    def ud = userdata(uid);
+    def rid = usr{'rm'};
+    def roome = room(rid) || {};
+    cur = {'uid': uid, 'user': usr, 'userd': ud, 'ts': unixtimesec(),
+        'rid': rid, 'room': roome, 'roomst': roomstate(rid) || {}};
+    def wizard = cur{'ts'} < (usr{'wiz'}||0);
+    if (!(wizard && eq(ss(cmd, 0, 1), '!')))
+        logCmd(cmd);
+    for (c : roome{'c'} || []) {
+        def res = cmdMatchAndAct(c[0], cmd, c[1]);
+        if (res)
+            ret events . res;
+    }
+    for (c : meta('cmds') || []) {
+        def res = cmdMatchAndAct(c[0], cmd, c[1]);
+        if (res)
+            ret events . res;
+    }
+    if (eq(verb, 'wizpwd') && eq(tail, wizPwd)) {
+        usr{'wiz'} = cur{'ts'} + 600;
+        user(uid, usr);
+        ret '10 min';
+    }
+    if (wizard) {
+        def first = ss(cmd, 0, 1);
+        if (eq(first, '!'))
+            ret wizCmd(ss(cmd, 1));
+        if (eq(first, '/'))
+            ret inspect(cmd);
+    }
+    ret events . msg('nocmd');
+}
+
+fn updateUserTimestamp() {
+    def roomst = cur{'roomst'};
+    def uid = cur{'uid'};
+    if (cur{'ts'} - roomst{'u'}{uid}[1] > goSleepTime/2) {
+        roomst{'u'}{uid}[1] = cur{'ts'};
+        roomstate(cur{'rid'}, roomst);
+    }
+}
+
+fn withzone(id) {
+    ret withzone2(id, cur{'rid'});
+}
+
+fn withzone2(id, src) {
+    ret match(id,'\.') ? id : subst(src, '\..*', '') . '.' . id;
+}
+
+def youcases = 0;
+
+fn you(case) {
+    if (!youcases) {
+        youcases = split(' ', msg('you'));
+        while (len(youcases) < 4)
+            push(youcases, youcases[0]);
+    }
+    ret youcases[case];
+}
 
 fn z_chdescr(descr) {
     cur{'userd'}{'d'} = descr;

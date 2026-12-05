@@ -1,4 +1,4 @@
-output=$(./ez-code.pl kernel.ez -pl)
+output=$(ez-code kernel.ez -pl)
 if [ $? != "0" ]; then
     echo "ERROR: $output"
     exit 1;
