@@ -53,7 +53,7 @@ if (@ARGV > 1) {
     exit;
 }
 
-my $cmds = meta('cmds');
+my $cmds = rd_meta('cmds');
 my $lookcmd = '';
 for my $c (@$cmds) {
     $lookcmd = $$c[0] if ($$c[1] eq '@look');

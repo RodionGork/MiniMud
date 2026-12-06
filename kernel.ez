@@ -1,8 +1,195 @@
+### to utils
 fn splitFill(sep, str, lim) {
     def res = split(sep, str, lim);
     while (len(res) < lim)
         push(res, '');
     ret res;
+}
+
+fn wr_handle(id, v) {kvset(id . '-h', v);}
+fn rd_handle(id) {ret kvget(id . '-h');}
+fn wr_meta(rid, v) {kvset(rid . '-x', v);}
+fn rd_meta(rid) {ret kvget(rid . '-x');}
+fn wr_msg(rid, v) {kvset(rid . '-m', v);}
+fn rd_msg(rid) {ret kvget(rid . '-m');}
+fn wr_obj(rid, v) {kvset(rid . '-o', v);}
+fn rd_obj(rid) {ret kvget(rid . '-o');}
+fn wr_objdes(rid, v) {kvset(rid . '-od', v);}
+fn rd_objdes(rid) {ret kvget(rid . '-od');}
+fn wr_room(rid, v) {kvset(rid . '-r', v);}
+fn rd_room(rid) {ret kvget(rid . '-r');}
+fn wr_roomst(rid, v) {kvset(rid . '-rs', v);}
+fn rd_roomst(rid) {ret kvget(rid . '-rs');}
+fn wr_roomdes(rid, v) {kvset(rid . '-rd', v);}
+fn rd_roomdes(rid) {ret kvget(rid . '-rd');}
+fn wr_user(uid, v) {kvset(uid . '-u', v);}
+fn rd_user(uid) {ret kvget(uid . '-u');}
+fn wr_userdata(uid, v) {kvset(uid . '-ud', v);}
+fn rd_userdata(uid) {ret kvget(uid . '-ud');}
+
+#####################
+
+fn action(fname, params, matches) {
+    def i = 0;
+    while (i < len(params)) {
+        def v = params[i];
+        if (match(v, '^\$\d'))
+            params[i] = matches[ss($v, 1)-1];
+        i += 1;
+    }
+    updateUserTimestamp();
+    ret callname('z_' . fname, len(params) == 1 ? [params[0]] : [params]);
+}
+
+fn cmdMatchAndAct(pat, cmd, act) {
+    def m = matchcap(cmd, '^(?i)' . pat . '$');
+    if (!m)
+        ret '';
+    if (eq(ss(act, 0, 1), '[')) {
+        def (predicate, tail) = splitFill(' ', substr(act, 1), 2);
+        def (predargs, act0) = split(']\s+', tail, 2);
+        if (!callname('z_' . predicate, [[predargs]]))
+            ret '';
+        act = act0;
+    }
+    def res = [];
+    for (a : split('\s*;\s*', act)) {
+        if (eq(ss(a, 0, 1), '@')) {
+            def params = [];
+            def (verb, paramstr) = split(' ', ss(a, 1), 2);
+            
+            if (paramstr)
+                params = eq(ss(paramstr, 0, 1), '!') ? [ss(paramstr, 1)] : split(' ', paramstr);
+            def hush = 0;
+            if (eq(ss(act, 0, 1), '~')) {
+                hush = 1;
+                verb = ss(verb, 1);
+            }
+            def aa = action(verb, params, m);
+            if (!hush)
+                push(res, aa);
+        } else {
+            push(res, msgrand(a));
+        }
+    }
+    ret join("\n", res);
+}
+
+fn expireChar(charid, rid, roomst) {
+    def char = rd_user(charid);
+    def objs = char{'o'};
+    if (len(objs) == 0)
+        ret;
+    def objrec = pop(objs);
+    wr_user(charid, char);
+    def proto = rd_obj(objrec[0]);
+    if (haskey('nodrop', proto{'f'})) {
+        instObj(objrec[0], proto);
+    } else {
+        push(roomst{'o'}, objrec);
+        wr_roomst(rid, roomst);
+    }
+}
+
+fn hasObj(where, what, state) {
+    def objs = where{'o'};
+    if (!objs)
+        ret -1;
+    def i = 0;
+    while (i < len(objs)) {
+        def obje = objs[i];
+        if (objNameMatch(what, 1, obje[0], obje[3]) && (eq(state, '') || eq(state, obje[1])))
+            ret i;
+        i += 1;
+    }
+    ret -1;
+}
+
+fn hereUser(target, ncase) {
+    if (getwdef(getwdef(cur{'room'}, 'f', {}), 'loner', 0))
+        ret [0, ''];
+    def users = cur{'roomst'}{'u'};
+    for (uid : keys(users)) {
+        def val = users{uid};
+        def cases = split(' ', val[2]);
+        def name = (ncase && ncase <= len(cases)) ? cases[ncase-1] : val[0];
+        if (eq(name, target))
+            ret [uid, name];
+    }
+    ret [0, ''];
+}
+
+fn initObj(textWithFlags, synonyms) {
+    def (text, flags) = initTrailingFlags(textWithFlags);
+    def descr = split('\|', text);
+    def i = 0;
+    while (i < len(descr)) {
+        descr[i] = trim(descr[i]);
+        i += 1;
+    }
+    ret {'d': descr, 'f': flags, 's': synonyms};
+}
+
+fn initRoom(initstr) {
+    def (text, flags) = initTrailingFlags(initstr);
+    ret {'d': text, 'w': [], 'f': flags};
+}
+
+fn initTrailingFlags(initstr) {
+    def arg = split('\s+#', initstr);
+    def text = shift(arg);
+    def flags = {};
+    for (a : arg) {
+        def (f, v) = splitFill(':', a, 2);
+        flags{f} = numOrStr(v || 1);
+    }
+    ret [text, flags];
+}
+
+fn initUser(uid) {
+    def start = rd_meta('start') || 'start';
+    def usr = {'rm': $start, 'o': [], 'seen': [], 'ev': [], 'f': {}};
+    wr_user(uid, usr);
+    def uhandle = randomHandle();
+    def userd = {'h': uhandle, 'n': uhandle, 'g': 'f', 'd': ''};
+    wr_userdata(uid, userd);
+    wr_handle(uhandle, uid);
+    def roomst = rd_roomst(start) || {};
+    roomst{'u'}{uid} = [uhandle, 0, userd{'n'}];
+    wr_roomst(start, roomst);
+    ret usr;
+}
+
+fn instObj(oid, proto) {
+    def start = getwdef(proto{'f'}, 's', '');
+    if (!start)
+        ret '';
+    def state = getwdef(proto{'f'}, 'init', 0);
+    def places = split(',', start);
+    def rid = withzone2(places[int(rnd() * len(places))], oid);
+
+    def roomst = rd_roomst(rid);
+    if (!roomst) {
+        writeln('No such room: ', rid);
+        ret '';
+    }
+    def obje = rd_obj(oid);
+    if (!obje) {
+        writeln('No such object: ', obje);
+        ret '';
+    }
+    push(roomst{'o'}, [oid, state, obje{'d'}[state], obje{'s'}]);
+    wr_roomst(rid, roomst);
+    ret rid;
+}
+
+
+fn isAwake(t) {
+    ret cur{'ts'} - t <= goSleepTime;
+}
+
+fn isExpiring(t) {
+    ret cur{'ts'} - t > goExpiredTime;
 }
 
 fn look_int(rid, rm, roomst, short) {
@@ -21,7 +208,7 @@ fn look_int(rid, rm, roomst, short) {
     for (rob : getwdef(roomst, 'o', []))
         push(objdescr, paint(rob[2], 'O'));
     if (len(objdescr) > 0)
-        $res .= "\n" . msg('hereare', join(', ', objdescr));
+        $res .= "\n" . msga('hereare', [join(', ', objdescr)]);
     def flags = getwdef(rm, 'f', {});
     def loner = getwdef(flags, 'loner', 0);
     def uid = cur{'uid'};
@@ -30,7 +217,7 @@ fn look_int(rid, rm, roomst, short) {
             cont;
         def urec = roomst{'u'}{u};
         if (!isExpiring(urec[1])) {
-            def udescr = msg(isAwake($urec[1]) ? 'hereuser' : 'heresleep', $urec[0]);
+            def udescr = msga(isAwake($urec[1]) ? 'hereuser' : 'heresleep', [$urec[0]]);
             if (!loner)
                 res .= "\n" . paint(udescr, 'U');
         } else
@@ -40,12 +227,142 @@ fn look_int(rid, rm, roomst, short) {
     ret res;
 }
 
+fn markSeen(rid) {
+    def seen = cur{'user'}{'seen'};
+    def pos = 0;
+    while (pos < len(seen)) {
+        if (eq(seen[pos], rid))
+            break;
+        pos += 1;
+    }
+    if (pos < len(seen)) {
+        while (pos < len(seen)-1) {
+            seen[pos] = seen[pos+1];
+            pos += 1;
+        }
+        pop(seen);
+    }
+    unshift(seen, rid);
+    while (len(seen) > pathMem)
+        pop(seen);
+    wr_user(cur{'uid'}, cur{'user'});
+}
+
+fn msg(key) {
+    ret msga(key, []);
+}
+
+fn msga(key, args) {
+    def msge = key ? rd_msg(key) : shift(args);
+    if (!msge)
+        ret 'msg: #' . key . (len(args) ? ' [' . join(',', args) . ']' : '');
+    msge = msgrand(msge);
+    def i = 0;
+    while (i < len(args)) {
+        msge = subst(msge, '\$' . (i+1), args[i]);
+        i += 1;
+    }
+    if (match(msge, '\$u')) {
+        def msg1 = subst(msge, '\$u', cur{'userd'}{'h'});
+        msge = subst(msge, '\$u', you(0));
+        if (amendMsgFunc) {
+            msge = callname(amendMsgFunc, [msge, 'p']);
+            msg1 = callname(amendMsgFunc, [msg1, cur{'userd'}{'g'}]);
+        }
+        def (whomid, msg2) = ['', ''];
+        if (match(msge, '\$v')) {
+            def case = ss(msge, spos(msge, '$v')+2, 1);
+            def whom = pop(args);
+            whomid = pop(args);
+            msge = subst(msge, '\$v\d', whom);
+            msg2 = subst(msg1, '\$v\d', you(case));
+            msg1 = subst(msg1, '\$v\d', whom);
+        }
+        notify(msg1, whomid, msg2);
+    }
+    ret msge;
+}
+
+fn msgrand(m) {
+    def ms = split('\|', m);
+    ret ms[int(rnd() * len(ms))];
+}
+
+fn newUserComes(uid, cmd) {
+    def cmds = rd_meta('cmds') || [];
+    if (len(cmds) == 0)
+        cmds = [["ready", "Banzai! :)"]];
+    for (c : cmds) {
+        if (match(cmd, '^(?i)' . c[0] . '$') && eq(c[1], 'Banzai! :)')) {
+            initUser(uid);
+            ret msg('greetnew');
+        }
+    }
+    ret msg('newuser');
+}
+
+fn notify(msg, whomid, msg2) {
+    def uid = cur{'uid'};
+    def rs = cur{'roomst'};
+    def users = rs{'u'};
+    if (getwdef(getwdef(cur{'room'}, 'f', {}), 'loner', 0))
+        ret;
+    for (id : keys(users)) {
+        def urec = users{id};
+        if (eq(id, uid) || !isAwake(urec[1]))
+            cont;
+        def other = rd_user(id);
+        push(other{'ev'}, eq(id, whomid) ? msg2 : msg);
+        wr_user(id, other);
+    }
+}
+
+fn objFrom(where, what, detach, nomsg) {
+    def idx = hasObj(where, what, '');
+    if (idx < 0)
+        ret [msga(nomsg, [what]), 0, 0, 0];
+    def obje = where{'o'}[idx];
+    def oid = obje[0];
+    def proto = rd_obj(oid);
+    if (detach) {
+        if (haskey('noget', proto{'f'}))
+            ret [msg('noget'), 0, 0, 0];
+        def last = pop(where{'o'});
+        if (idx < len(where{'o'}))
+            where{'o'}[idx] = last;
+    }
+    ret ['', what, obje, proto];
+}
+
+fn objFromRoom(what, detach) {
+    ret objFrom(cur{'roomst'}, what, detach, 'noobj');
+}
+
+fn objFromUser(what, detach) {
+    ret objFrom(cur{'user'}, what, detach, 'haveno');
+}
+
+fn objNameMatch(name, flex, oid, syn) {
+    if (eq(name, oid) || eq(name, subst(oid, '.*\.', '')))
+        ret 1;
+    for (s : split('\,', syn)) {
+        def cases = split('\|', s);
+        if (eq(name, cases[flex < len(cases) ? flex : 0]))
+            ret 1;
+    }
+    ret 0;
+}
+
+fn paint(s, c) {
+    ret match(s, '%:') ? s : '%:' . c . s . ':%';
+}
+
 fn randomHandle() {
     def noun = ['zaya', 'ptec', 'pchol', 'wowk', 'lissa', 'luan', 'kyrin', 'bear', 'schmel', 'zhook', 'tigra'];
     def adj = ['happy', 'sad', 'jolly', 'jumping', 'hideous', 'proud', 'cute', 'stout', 'vulgar', 'creative', 'flying', 'cold', 'hot'];
     while (1) {
         def h = adj[int(rnd() * len(adj))] . '-' . noun[int(rnd() * len(noun))];
-        if (!handle(h))
+        if (!rd_handle(h))
             ret h;
     }
 }
@@ -58,13 +375,13 @@ fn reportEvents(uid, usr) {
         push(evs, paint(e, 'E'));
     def res = join("\n", evs);
     usr{'ev'} = [];
-    user(uid, usr);
+    wr_user(uid, usr);
     ret res;
 }
 
 fn runCmd(uid, cmd) {
     def (verb, tail) = splitFill(' ', cmd, 2);
-    def usr = user(uid);
+    def usr = rd_user(uid);
     def events = reportEvents(uid, usr);
     if (eq(cmd, 'chkevt'))
         ret events;
@@ -72,27 +389,27 @@ fn runCmd(uid, cmd) {
         ret newUserComes(uid, cmd);
     if (!eq(events, ''))
         events .= "\n";
-    def ud = userdata(uid);
+    def ud = rd_userdata(uid);
     def rid = usr{'rm'};
-    def roome = room(rid) || {};
+    def roome = rd_room(rid) || {};
     cur = {'uid': uid, 'user': usr, 'userd': ud, 'ts': unixtimesec(),
-        'rid': rid, 'room': roome, 'roomst': roomstate(rid) || {}};
+        'rid': rid, 'room': roome, 'roomst': rd_roomst(rid) || {}};
     def wizard = cur{'ts'} < (usr{'wiz'}||0);
     if (!(wizard && eq(ss(cmd, 0, 1), '!')))
-        logCmd(cmd);
+        logCmd(cmd, cur{'uid'}, cur{'rid'});
     for (c : roome{'c'} || []) {
         def res = cmdMatchAndAct(c[0], cmd, c[1]);
         if (res)
             ret events . res;
     }
-    for (c : meta('cmds') || []) {
+    for (c : rd_meta('cmds') || []) {
         def res = cmdMatchAndAct(c[0], cmd, c[1]);
         if (res)
             ret events . res;
     }
     if (eq(verb, 'wizpwd') && eq(tail, wizPwd)) {
         usr{'wiz'} = cur{'ts'} + 600;
-        user(uid, usr);
+        wr_user(uid, usr);
         ret '10 min';
     }
     if (wizard) {
@@ -110,7 +427,7 @@ fn updateUserTimestamp() {
     def uid = cur{'uid'};
     if (cur{'ts'} - roomst{'u'}{uid}[1] > goSleepTime/2) {
         roomst{'u'}{uid}[1] = cur{'ts'};
-        roomstate(cur{'rid'}, roomst);
+        wr_roomst(cur{'rid'}, roomst);
     }
 }
 
@@ -135,66 +452,66 @@ fn you(case) {
 
 fn z_chdescr(descr) {
     cur{'userd'}{'d'} = descr;
-    userdata(cur{'uid'}, cur{'userd'});
-    ret msg("descrchanged");
+    wr_userdata(cur{'uid'}, cur{'userd'});
+    ret msg('descrchanged');
 }
 
 fn z_chgender(gen) {
     gen = ss(gen, 0, 1);
     cur{'userd'}{'g'} = gen;
-    userdata(cur{'uid'}, cur{'userd'});
+    wr_userdata(cur{'uid'}, cur{'userd'});
     ret msg('gender.' . gen);
 }
 
 fn z_chname(cases) {
     def nom = shift(cases);
-    if (handle(nom))
+    if (rd_handle(nom))
         ret msg('nameexists');
-    handle(cur{'userd'}{'h'}, '!del');
-    handle(nom, cur{'uid'});
+    wr_handle(cur{'userd'}{'h'}, '!del');
+    wr_handle(nom, cur{'uid'});
     cur{'userd'}{'n'} = join(' ', cases);
     cur{'userd'}{'h'} = nom;
-    userdata(cur{'uid'}, cur{'userd'});
+    wr_userdata(cur{'uid'}, cur{'userd'});
     def userinroom = cur{'roomst'}{'u'}{cur{'uid'}};
     userinroom[0] = nom;
     userinroom[2] = cur{'userd'}{'n'};
-    roomstate(cur{'rid'}, cur{'roomst'});
+    wr_roomst(cur{'rid'}, cur{'roomst'});
     unshift(cases, nom);
     ret msga('namechanged', cases);
 }
 
 fn z_drop(objname) {
-    def (msge, what, obje, proto) = objFromUser(objname);
+    def (msge, what, obje, proto) = objFromUser(objname, 1);
         if (!obje)
             ret msge;
-    user(cur{'uid'}, cur{'user'});
+    wr_user(cur{'uid'}, cur{'user'});
     if (haskey('nodrop', proto{'f'})) {
         def room = instObj(obje[0], proto);
         ret msga(room ? 'disapp' : 'disint', [what]);
     }
     push(cur{'roomst'}{'o'}, obje);
-    roomstate(cur{'rid'}, cur{'roomst'});
+    wr_roomst(cur{'rid'}, cur{'roomst'});
     ret msga('drop', [what]);
 }
 
 fn z_examine(what) {
     if (eq(what, 'here')) {
-        def rd = roomdescr(cur{'rid'});
+        def rd = rd_roomdes(cur{'rid'});
         ret rd ? rd : msg('nodescr');
     }
     def oid = 0;
     def roomst = cur{'roomst'};
-    def idx = hasObj(roomst, what);
+    def idx = hasObj(roomst, what, '');
     if (idx >= 0)
         oid = roomst{'o'}[idx][0];
     else {
         def usr = cur{'user'};
-        idx = hasObj(usr, what);
+        idx = hasObj(usr, what, '');
         if (idx >= 0)
             oid = usr{'o'}[idx][0];
     }
     if (oid) {
-        def descr = objdescr(oid);
+        def descr = rd_objdes(oid);
         ret descr ? descr : msg('nodescr');
     }
     def ud = cur{'userd'};
@@ -202,7 +519,7 @@ fn z_examine(what) {
         def (uid, name) = hereUser(what, 3);
         if (!uid)
             ret msg('noobj');
-        ud = userdata(uid);
+        ud = rd_userdata(uid);
     }
     ret ud{'d'} ? ud{'d'} : msg('nodescr');
 }
@@ -210,33 +527,33 @@ fn z_examine(what) {
 fn z_get(objname) {
     if (len(cur{'user'}{'o'}) >= maxObjInHands)
         ret msga('nocapacity', [you(2)]);
-    def (msge, what, obje, proto) = objFromRoom(objname);
+    def (msge, what, obje, proto) = objFromRoom(objname, 1);
     if (!obje)
         ret msge;
-    roomstate(cur{'rid'}, cur{'roomst'});
+    wr_roomst(cur{'rid'}, cur{'roomst'});
     push(cur{'user'}{'o'}, obje);
-    user(cur{'uid'}, cur{'user'});
+    wr_user(cur{'uid'}, cur{'user'});
     ret msga('get', [what]);
 }
 
 fn z_give(args) {
     def (objword, whom) = args;
-    def (msge, what, obje, proto) = objFromUser(objword);
+    def (msge, what, obje, proto) = objFromUser(objword, 1);
     if (!obje)
         ret msge;
     def (whomid, nameCase) = hereUser($whom, 2);
     if (!whomid)
         ret msga('nouserhere', [whom]);
-    def recipient = user(whomid);
+    def recipient = rd_user(whomid);
     if (len(recipient{'o'}) >= maxObjInHands)
         ret msga('nocapacity', [whom]) 
-    user(cur{'uid'}, cur{'user'});
+    wr_user(cur{'uid'}, cur{'user'});
     if (haskey('nogive', proto{'f'})) {
         def room = instObj(what, proto);
         ret msga('lost', [what]) . "\n" . msga(room ? 'disapp' : 'disint', [what]);
     }
     push(recipient{'o'}, obje);
-    user(whomid, recipient);
+    wr_user(whomid, recipient);
     def res = msga('give', [what, whomid, whom]);
     if (eq(cur{'uid'}, whomid))
         res .= ' ' . msg('funny') ;
@@ -246,11 +563,11 @@ fn z_give(args) {
 fn z_grant(oid) {
     oid = withzone(oid);
     def st = 0;
-    def object = obj(oid);
+    def object = rd_obj(oid);
     if (!object)
         ret 'No such object';
     push(cur{'user'}{'o'}, [oid, st, object{'d'}[st], object{'s'}]);
-    user(cur{'uid'}, cur{'user'});
+    wr_user(cur{'uid'}, cur{'user'});
     ret msga('granted', [object{'d'}[st]]);
 }
 
@@ -289,21 +606,21 @@ fn z_look() {
 
 fn z_objState(args) {
     def (target, change) = args;
-    def (msge, what, obje, proto) = objFromRoom(target, 1);
+    def (msge, what, obje, proto) = objFromRoom(target, 0);
     if (!obje)
         ret msge;
     obje[1] = change;
     obje[2] = proto{'d'}[change];
-    roomstate(cur{'rid'}, cur{'roomst'});
+    wr_roomst(cur{'rid'}, cur{'roomst'});
     ret msg('ok');
 }
 
 fn z_reset() {
     if (len(cur{'user'}{'o'}) > 0)
         ret msg('nouserrst');
-    handle(cur{'userd'}{'h'}, '!del');
-    user(cur{'uid'}, '!del');
-    userdata(cur{'uid'}, '!del');
+    wr_handle(cur{'userd'}{'h'}, '!del');
+    wr_user(cur{'uid'}, '!del');
+    wr_userdata(cur{'uid'}, '!del');
     ret msg('userreset');
 }
 
@@ -330,19 +647,19 @@ fn z_social(arg) {
 
 fn z_teleport(where) {
     where = withzone(where);
-    def newroom = room(where);
-    def newrs = roomstate(where);
+    def newroom = rd_room(where);
+    def newrs = rd_roomst(where);
     def newLook = look_int(where, newroom, newrs, 1);
     def uhandle = cur{'userd'}{'h'};
     def uid = cur{'uid'};
     cur{'user'}{'rm'} = where;
-    user(uid, cur{'user'});
+    wr_user(uid, cur{'user'});
     def userinroom = cur{'roomst'}{'u'}{uid};
     delkey(cur{'roomst'}{'u'}, uid);
-    roomstate(cur{'rid'}, cur{'roomst'});
+    wr_roomst(cur{'rid'}, cur{'roomst'});
     userinroom[1] = cur{'ts'};
     newrs{'u'}{uid} = userinroom;
-    roomstate(where, newrs);
+    wr_roomst(where, newrs);
     msga('exits', [uhandle]);
     cur{'rid'} = where;
     cur{'room'} = newroom;

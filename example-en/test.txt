@@ -30,7 +30,7 @@
 !msg inv You have: $1
 !msg inv-none You don't have any stuff with you!
 !msg get $1 taken
-!msg give $1 given to $2
+!msg give $u gave $1 to $v0
 !msg granted You got $1
 !msg drop $1 dropped
 !msg lost $1 inadvertently fell from your hands

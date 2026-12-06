@@ -91,6 +91,7 @@ wizpwd JE0PPA
 !room gates У ворот Школы|Вы стоите перед высокими железными воротами,
     за которыми (на восток) уходит длинная дорожка (она же - школьный двор)
     вдоль розового здания школы; дыра в ограде виднеется к северу.
+!rdescr gates Это конец улицы Фаворского - у ворот Школы и АУ.
 !obj ball:мяч увесистый футбольный мяч #s:gates
 !way gates с prk.park
 огл
@@ -113,7 +114,7 @@ wizpwd JE0PPA
 !way park св pondm
 !way pondm ю park
 !way pondf ю park
-!way park юз gates
+!way park юз sch.gates
 
 !zone sch
 !room yard Школьный двор|Не столько двор, а дорожка вдоль здания

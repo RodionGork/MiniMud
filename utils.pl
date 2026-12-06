@@ -2,8 +2,6 @@ use v5.16;
 use warnings;
 use JSON::PP;
 
-sub handle { return kvop('h', @_); }
-
 sub inspect {
     my $cmd = $_[0];
     my $j = JSON::PP->new->allow_nonref;
@@ -51,38 +49,17 @@ sub inspect {
     return "saved '$key': $replace";
 }
 
-sub kvop {
-    my $suffix = shift @_;
-    my $key = (shift @_) . '-' . $suffix;
-    return @_ ? kvset($key, $_[0]) : kvget($key);
+sub logCmd {
+    my ($cmd, $uid, $rid) = @_;
+    my $time = POSIX::strftime("%j%H%M%S", gmtime);
+    open(my $file, '>>:encoding(UTF-8)', '_game.log');
+    say $file "$time $uid $rid $cmd";
+    close($file);
 }
-
-sub meta { return kvop('x', @_); }
-
-sub msgs { return kvop('m', @_); }
 
 sub numOrStr {
     my $v = $_[0];
     return ($v =~ /^\d.*/) ? ($v+0) : ($v."");
-}
-
-sub obj { return kvop('o', @_); }
-
-sub room { return kvop('r', @_); }
-
-sub roomstate { return kvop('rs', @_); }
-
-sub objdescr { return kvop('od', @_); }
-
-sub roomdescr { return kvop('rd', @_); }
-
-sub splitAndFill {
-    my ($sep, $str, $cnt) = @_;
-    my @res = split($sep, $str, $cnt);
-    while (@res < $cnt) {
-        push @res, "";
-    }
-    return @res;
 }
 
 sub trim {
@@ -93,9 +70,5 @@ sub trim {
 sub unixtimesec {
     return time();
 }
-
-sub user { return kvop('u', @_); }
-
-sub userdata { return kvop('ud', @_); }
 
 1;
