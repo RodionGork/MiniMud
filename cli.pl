@@ -4,7 +4,11 @@ use warnings;
 use File::Basename;
 use lib dirname(__FILE__);
 use Term::ANSIColor ('color');
+use Carp;
+
 require 'kernel.pl';
+
+ $SIG{__DIE__} = sub { warn Carp::longmess(@_); };
 
 my %clrs = ('H'=>'bold', 'O'=>'bright_cyan', 'E'=>'bright_yellow',
     'U'=>'bright_red', 'g'=>'green', 'r'=>'red', 'c'=>'cyan', 'y'=>'yellow',

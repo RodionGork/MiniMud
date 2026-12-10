@@ -1,3 +1,12 @@
+def wizPwd = getenv('MUD_WIZPWD', 'Pl0ugh!');
+def pathMem = 20;
+def timeScale = getenv('MUD_TIMESCALE', 1);
+def goSleepTime = 300 / timeScale;
+def goExpiredTime = 600 / timeScale;
+def maxObjInHands = 2;
+
+def cur = {};
+
 ### to utils
 fn splitFill(sep, str, lim) {
     def res = split(sep, str, lim);
@@ -315,6 +324,10 @@ fn notify(msg, whomid, msg2) {
         push(other{'ev'}, eq(id, whomid) ? msg2 : msg);
         wr_user(id, other);
     }
+}
+
+fn numOrStr(v) {
+    ret match(v, '^\d.*') ? int(v) : (v."");
 }
 
 fn objFrom(where, what, detach, nomsg) {

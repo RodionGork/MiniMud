@@ -2,678 +2,797 @@ use v5.16;
 use warnings;
 use File::Basename;
 use lib dirname(__FILE__);
-use POSIX;
 require 'dbsql.pl';
 require 'utils.pl';
 require 'wizard.pl';
 
+my $amendMsgFunc = '';
+
 my $lang = $ENV{'MUD_LANG'} // '';
 if ($lang) {
+    $amendMsgFunc = 'amendMsg';
     require "lang-$lang.pl";
 }
-
-my $wizPwd = $ENV{'MUD_WIZPWD'} // 'Pl0ugh!';
-my $pathMem = 20;
-my $timeScale = $ENV{'MUD_TIMESCALE'} // 1;
-my $goSleepTime = 300 / $timeScale;
-my $goExpiredTime = 600 / $timeScale;
-my $maxObjInHands = 2;
-
-my $cur;
-
-sub action {
-    my $fn = eval('\&z_' . shift @_);
-    my $matches = $$cur{'matches'};
-    for my $i (keys @_) {
-        my $v = $_[$i];
-        $_[$i] = $$matches[substr($v, 1)-1] if ($v =~ /^\$\d/);
+use v5.16;use warnings;
+sub callname{(\&{$_[0]})->(@{$_[1]});}
+sub delkey{delete($_[0]->{$_[1]});}
+sub streq{$_[0] eq $_[1];}
+sub getwdef {($_[0])->{$_[1]}//$_[2];}
+sub haskey{defined $_[1]->{$_[0]};}
+sub isarray{ref($_[0]) eq "ARRAY";}
+sub ajoin{join $_[0], @{$_[1]}}
+sub hkeys{my @res = keys(%{$_[0]}); \@res;}
+sub len{scalar @{$_[0]};}
+sub match{$_[0] =~ qr/$_[1]/;}
+sub matchcap{my @r = $_[0] =~ qr/$_[1]/;@r?\@r:0;}
+sub apop{pop @{$_[0]};}
+sub apush{push @{$_[0]}, $_[1];}
+sub ashift{shift @{$_[0]};}
+sub asplit{my @res = split($_[0],$_[1],($_[2]//0)); \@res;}
+sub subst{$_[0] =~ s/$_[1]/$_[2]/rg;}
+sub trim{$_[0] =~ s/^\s+|\s+$//rg;}
+sub aunshift{unshift @{$_[0]}, $_[1];}
+sub writeln{say(@_);}
+my $wizPwd=getenv('MUD_WIZPWD','Pl0ugh!');
+my $pathMem=20;
+my $timeScale=getenv('MUD_TIMESCALE',1);
+my $goSleepTime=300/$timeScale;
+my $goExpiredTime=600/$timeScale;
+my $maxObjInHands=2;
+my $cur={};
+sub splitFill{ my ($sep,$str,$lim)= @_;
+  my $res=asplit($sep,$str,$lim);
+  while(len($res)<$lim){
+    apush($res,'');
+  }
+  return $res;
+}
+sub wr_handle{ my ($id,$v)= @_;
+  kvset($id . '-h',$v);
+}
+sub rd_handle{ my ($id)= @_;
+  return kvget($id . '-h');
+}
+sub wr_meta{ my ($rid,$v)= @_;
+  kvset($rid . '-x',$v);
+}
+sub rd_meta{ my ($rid)= @_;
+  return kvget($rid . '-x');
+}
+sub wr_msg{ my ($rid,$v)= @_;
+  kvset($rid . '-m',$v);
+}
+sub rd_msg{ my ($rid)= @_;
+  return kvget($rid . '-m');
+}
+sub wr_obj{ my ($rid,$v)= @_;
+  kvset($rid . '-o',$v);
+}
+sub rd_obj{ my ($rid)= @_;
+  return kvget($rid . '-o');
+}
+sub wr_objdes{ my ($rid,$v)= @_;
+  kvset($rid . '-od',$v);
+}
+sub rd_objdes{ my ($rid)= @_;
+  return kvget($rid . '-od');
+}
+sub wr_room{ my ($rid,$v)= @_;
+  kvset($rid . '-r',$v);
+}
+sub rd_room{ my ($rid)= @_;
+  return kvget($rid . '-r');
+}
+sub wr_roomst{ my ($rid,$v)= @_;
+  kvset($rid . '-rs',$v);
+}
+sub rd_roomst{ my ($rid)= @_;
+  return kvget($rid . '-rs');
+}
+sub wr_roomdes{ my ($rid,$v)= @_;
+  kvset($rid . '-rd',$v);
+}
+sub rd_roomdes{ my ($rid)= @_;
+  return kvget($rid . '-rd');
+}
+sub wr_user{ my ($uid,$v)= @_;
+  kvset($uid . '-u',$v);
+}
+sub rd_user{ my ($uid)= @_;
+  return kvget($uid . '-u');
+}
+sub wr_userdata{ my ($uid,$v)= @_;
+  kvset($uid . '-ud',$v);
+}
+sub rd_userdata{ my ($uid)= @_;
+  return kvget($uid . '-ud');
+}
+sub action{ my ($fname,$params,$matches)= @_;
+  my $i=0;
+  while($i<len($params)){
+    my $v=$$params[$i];
+    if(match($v,'^\$\d')){
+      $$params[$i]=$$matches[substr($v,1)-1];
     }
-    updateUserTimestamp();
-    return &$fn(@_);
+    $i+=1;
+  }
+  updateUserTimestamp();
+  return callname('z_' . $fname,len($params)==1?[$$params[0]]:[$params]);
 }
-
-sub cmdMatchAndAct {
-    my ($pat, $cmd, $act) = @_;
-    my @m = ($cmd =~ /^$pat$/i);
-    return '' unless (@m);
-    if (substr($act, 0, 1) eq '[') {
-        my ($predicate, $tail) = splitAndFill(' ', substr($act, 1), 2);
-        ($tail, $act) = split /\]\s+/, $tail, 2;
-        my $pfn = eval('\&z_' . $predicate);
-        return '' unless (&$pfn($tail));
-    }
-    $$cur{'matches'} = \@m;
-    my @res = ();
-    my @acts = split /\s*;\s*/, $act;
-    for my $a (@acts) {
-        if (substr($a, 0, 1) eq '@') {
-            my @params = ();
-            my ($act, $params) = split / /, substr($a, 1), 2;
-            if (defined $params) {
-                @params = substr($params, 0, 1) ne '!' ? split(/ /, $params) : (substr $params, 1);
-            }
-            my $hush = 0;
-            if (substr($act, 0, 1) eq '~') {
-                $hush = 1;
-                $act = substr($act, 1);
-            }
-            my @aa = action($act, @params);
-            push @res, $aa[0] unless $hush;
-            last if @aa > 1 && $aa[1];
-        } else {
-            push @res, msgrand($a);
-        }
-    }
-    return join "\n", @res;
-}
-
-sub expireChar {
-    my ($charid, $rid, $roomst) = @_;
-    my $char = user($charid);
-    my $objrec = pop @{$$char{'o'}};
-    return unless defined $objrec;
-    user($charid, $char);
-    my $proto = obj($$objrec[0]);
-    if (exists $$proto{'f'}{'nodrop'}) {
-        instObj($$objrec[0], $proto);
-    } else {
-        push @{$$roomst{'o'}}, $objrec;
-        roomstate($rid, $roomst);
-    }
-}
-
-sub hasObj {
-    my ($where, $what, $state) = @_;
-    $state = '' unless defined($state);
-    my $objs = $$where{'o'};
-    return -1 unless $objs;
-    for my $i (keys @$objs) {
-        my $obj = $$objs[$i];
-        return $i if (objNameMatch($what, 1, $$obj[0], $$obj[3]) && ($state eq '' || $state eq $$obj[1]));
-    }
-    return -1;
-}
-
-sub hereUser {
-    return 0, '' if +($$cur{'room'}{'f'}//{})->{'loner'}//0;
-    my $target = $_[0];
-    my $case = @_ > 1 ? $_[1] : 0;
-    my $users = $$cur{'roomst'}{'u'};
-    for my $uid (keys %$users) {
-        my $val = $$users{$uid};
-        my @cases = split / /, $$val[2];
-        my $name = ($case && $case <= @cases) ? ($cases[$case-1]) : $$val[0];
-        return $uid, $name if ($name eq $target);
-    }
-    return 0, '';
-}
-
-sub parseTrailingFlags {
-    my @arg = split /\s+#/, $_[0];
-    my $text = shift @arg;
-    my $flags = {};
-    for my $a (@arg) {
-        my ($f, $v) = split /:/, $a;
-        $$flags{$f} = numOrStr($v||1);
-    }
-    return ($text, $flags);
-}
-
-sub initObj {
-    my ($textWithFlags, $synonyms) = @_;
-    my ($text, $flags) = parseTrailingFlags($textWithFlags);
-    my @descr = split /\|/, $text;
-    $_ = trim($_) for (@descr);
-    my $res = {'d' => \@descr, 'f' => $flags, 's' => $synonyms};
-    return $res;
-}
-
-sub initRoom {
-    my ($text, $flags) = parseTrailingFlags($_[0]);
-    my $res = {'d' => $text, 'w'=> []};
-    $$res{'f'} = $flags if %$flags;
-    return $res;
-}
-
-sub initUser {
-    my $uid = shift @_;
-    my $start = meta('start') // 'start';
-    my $user = {'rm' => $start, 'o' => [], 'seen' => [], 'ev' => [], 'f' => {}};
-    user($uid, $user);
-    my $handle = randomHandle();
-    my $userd = {'h' => $handle, 'n' => 'Unknown', 'g' => 'f', 'd' => ''};
-    userdata($uid, $userd);
-    handle($handle, $uid);
-    my $roomst = roomstate($start) // {};
-    $$roomst{'u'}{$uid} = [$handle, 0, $$userd{'n'}];
-    roomstate($start, $roomst);
-    return $user;
-}
-
-sub instObj {
-    my ($oid, $proto) = @_;
-    my $start = $$proto{'f'}{'s'} // '';
-    return '' if (!$start);
-    my $state = $$proto{'f'}{'init'} // 0;
-    my @places = split ',', $start;
-    my $room = withzone($places[int(rand(@places))], $oid);
-    my $err = putObjInt($room, $oid, $state);
-    if ($err) {
-        print "$err\n";
-        return '';
-    }
-    return $room;
-}
-
-sub isAwake {
-    return $$cur{'ts'} - $_[0] <= $goSleepTime;
-}
-
-sub isExpiring {
-    return $$cur{'ts'} - $_[0] > $goExpiredTime;
-}
-
-sub logCmd {
-    my $cmd = $_[0];
-    my $uid = $$cur{'uid'};
-    my $rid = $$cur{'rid'};
-    my $time = POSIX::strftime("%j%H%M%S", gmtime);
-    open(my $file, '>>:encoding(UTF-8)', '_game.log');
-    say $file "$time $uid $rid $cmd";
-    close($file);
-}
-
-sub markSeen {
-    my $rid = $_[0];
-    my $seen = $$cur{'user'}{'seen'};
-    my $pos = -1;
-    for (my $i = 0; $i < @$seen; $i++) {
-        if ($$seen[$i] eq $rid) {
-            $pos = $i;
-            last;
-        }
-    }
-    splice(@$seen, $pos, 1) if ($pos >= 0);
-    unshift @$seen, $rid;
-    pop @$seen while (@$seen > $pathMem);
-    user($$cur{'uid'}, $$cur{'user'});
-}
-
-sub msg {
-    my $key = shift @_;
-    my $msg = $key ? msgs($key) : shift @_;
-    return "msg: #$key" . (@_ ? ' [' . join(',', @_) . ']' : '') if (!$msg);
-    $msg = msgrand($msg);
-    $msg =~ s/\$(\d)/$_[$1-1]/ge;
-    if (index($msg, '$u') >= 0) {
-        my $person = $$cur{'userd'}{'h'};
-        my $msg1 = $msg;
-        $msg1 =~ s/\$u/$person/;
-        $person = you();
-        $msg =~ s/\$u/$person/;
-        if (defined(&amendMsg)) {
-            $msg = amendMsg($msg, 'p');
-            $msg1 = amendMsg($msg1, $$cur{'userd'}{'g'});
-        }
-        my ($whomid, $msg2) = ('', '');
-        if (index($msg, '$v') >= 0) {
-            my $whom = pop @_;
-            $whomid = pop @_;
-            $msg =~ s/\$v\d/$whom/;
-            $msg2 = $msg1;
-            $msg1 =~ s/\$v\d/$whom/;
-            $msg2 =~ s/\$v(\d)/you($1)/e;
-        }
-        notify($msg1, $whomid, $msg2);
-    }
-    return $msg;
-}
-
-sub msgrand {
-    my @msg = split /\|/, $_[0];
-    return $msg[int(rand(@msg))];
-}
-
-sub newUserComes {
-    my ($uid, $cmd) = @_;
-    my $cmds = meta('cmds') // [];
-    if (!@{$cmds}) {
-        $cmds = [["ready", "Banzai! :)"]];
-    }
-    for my $c (@$cmds) {
-        my @m = ($cmd =~ /^$$c[0]$/i);
-        if (@m && $$c[1] eq 'Banzai! :)') {
-            initUser($uid);
-            my $ud = userdata($uid);
-            return msg('greetnew');
-        }
-    }
-    return msg('newuser');
-}
-
-sub notify {
-    my ($msg, $whomid, $msg2) = @_;
-    my $uid = $$cur{'uid'};
-    my $rs = $$cur{'roomst'};
-    my $users = $$rs{'u'};
-    return if +($$cur{'room'}{'f'}//{})->{'loner'}//0;
-    for my $id (keys %$users) {
-        my $urec = $$users{$id};
-        next if $id eq $uid;
-        next unless isAwake($$urec[1]);
-        my $other = user($id);
-        push @{$$other{'ev'}}, ($id ne $whomid ? $msg : $msg2);
-        user($id, $other);
-    }
-}
-
-sub objFromRoom {
-    my ($what, $op) = @_;
-    my $roomst = $$cur{'roomst'};
-    my $idx = hasObj($roomst, $what);
-    return msg('noobj') if ($idx < 0);
-    my $oid = $$roomst{'o'}[$idx][0];
-    my $proto = obj($oid);
-    my $obj = $$roomst{'o'}[$idx];
-    if (!defined $op) {
-        return msg('noget') if exists $$proto{'f'}{'noget'};
-        splice @{$$roomst{'o'}}, $idx, 1;
-    }
-    return '', $what, $obj, $proto;
-}
-
-sub objFromUser {
-    my $what = $_[0];
-    my $user = $$cur{'user'};
-    my $idx = hasObj($user, $what);
-    return msg('haveno', $what) if ($idx < 0);
-    my $obj = splice @{$$user{'o'}}, $idx, 1;
-    my $proto = obj($$obj[0]);
-    return '', $what, $obj, $proto;
-}
-
-sub objNameMatch {
-    my ($name, $flex, $oid, $syn) = @_;
-    return 1 if $name eq $oid || $name eq $oid =~ s/.*\.//r;
-    for my $s (split /\,/, $syn) {
-        my @cases = split /\|/, $s;
-        return 1 if $name eq $cases[$flex < @cases ? $flex : 0];
-    }
-    return 0;
-}
-
-sub paint {
-    my ($s, $c) = @_;
-    return $s =~ /%:/ ? $s : '%:' . $c . $s . ':%';
-}
-
-sub putObjInt {
-    my ($rid, $oid, $st) = @_;
-    my $roomst = roomstate($rid);
-    return 'No such room' unless ($roomst);
-    my $obj = obj($oid);
-    return 'No such object' unless ($obj);
-    push @{$$roomst{'o'}}, [$oid, $st, $$obj{'d'}[$st], $$obj{'s'}];
-    roomstate($rid, $roomst);
+sub cmdMatchAndAct{ my ($pat,$cmd,$act)= @_;
+  my $m=matchcap($cmd,'^(?i)' . $pat . '$');
+  if(!$m){
     return '';
-}
-
-sub randomHandle {
-    my @pref = ('zaya', 'ptec', 'pchol', 'wowk', 'lissa', 'luan', 'kyrin');
-    my $suff = 100;
-    while (1) {
-        my $h = $pref[int(rand(@pref))] . '-' . int(rand($suff));
-        return $h unless handle($h);
-        $suff *= 10;
+  }
+  if(streq(substr($act,0,1),'[')){
+    my ($predicate,$tail)=@{splitFill(' ',substr($act,1),2)};
+    my ($predargs,$act0)=@{asplit(']\s+',$tail,2)};
+    if(!callname('z_' . $predicate,[[$predargs]])){
+      return '';
     }
-}
-
-sub reportEvents {
-    my ($uid, $user) = @_;
-    return '' unless $user;
-    my $res = join "\n", (map paint($_, 'E'), @{$$user{'ev'}});
-    $$user{'ev'} = [];
-    user($uid, $user);
-    return $res;
-}
-
-sub runCmd {
-    my ($uid, $cmd) = @_;
-    my ($verb, $tail) = splitAndFill(' ', $cmd, 2);
-    my $us = user($uid);
-    my $events = reportEvents($uid, $us);
-    return $events if $cmd eq 'chkevt';
-    return newUserComes($uid, $cmd) unless ($us);
-    $events .= "\n" if $events ne '';
-    my $ud = userdata($uid);
-    my $rid = $$us{'rm'};
-    my $room = room($rid) // {};
-    my $roomst = roomstate($rid) // {};
-    $cur = {'uid'=>$uid, 'user'=>$us, 'userd'=>$ud, 'rid'=>$rid, 'room'=>$room, 'roomst'=>$roomst, 'ts'=>time()};
-    my $wizard = ($$cur{'ts'} < ($$us{'wiz'}||0));
-    logCmd($cmd) unless ($wizard && substr($cmd, 0, 1) eq '!');
-    my @cmds = @{$$room{'c'} // []};
-    for my $c (@cmds) {
-        my $res = cmdMatchAndAct($$c[0], $cmd, $$c[1]);
-        return $events . $res if ($res);
+    $act=$act0;
+  }
+  my $res=[];
+  for my $a (@{asplit('\s*;\s*',$act)}){
+    if(streq(substr($a,0,1),'@')){
+      my $params=[];
+      my ($verb,$paramstr)=@{asplit(' ',substr($a,1),2)};
+      if($paramstr){
+        $params=streq(substr($paramstr,0,1),'!')?[substr($paramstr,1)]:asplit(' ',$paramstr);
+      }
+      my $hush=0;
+      if(streq(substr($act,0,1),'~')){
+        $hush=1;
+        $verb=substr($verb,1);
+      }
+      my $aa=action($verb,$params,$m);
+      if(!$hush){
+        apush($res,$aa);
+      }
     }
-    @cmds = @{meta('cmds') // []};
-    for my $c (@cmds) {
-        my $res = cmdMatchAndAct($$c[0], $cmd, $$c[1]);
-        return $events . $res if ($res);
+    else{
+      apush($res,msgrand($a));
     }
-    if ($verb eq 'wizpwd' && $tail eq $wizPwd) {
-        $$us{'wiz'} = $$cur{'ts'} + 600;
-        user($uid, $us);
-        return '10 min';
+  }
+  return ajoin("\n",$res);
+}
+sub expireChar{ my ($charid,$rid,$roomst)= @_;
+  my $char=rd_user($charid);
+  my $objs=$$char{'o'};
+  if(len($objs)==0){
+    return;
+  }
+  my $objrec=apop($objs);
+  wr_user($charid,$char);
+  my $proto=rd_obj($$objrec[0]);
+  if(haskey('nodrop',$$proto{'f'})){
+    instObj($$objrec[0],$proto);
+  }
+  else{
+    apush($$roomst{'o'},$objrec);
+    wr_roomst($rid,$roomst);
+  }
+}
+sub hasObj{ my ($where,$what,$state)= @_;
+  my $objs=$$where{'o'};
+  if(!$objs){
+    return -1;
+  }
+  my $i=0;
+  while($i<len($objs)){
+    my $obje=$$objs[$i];
+    if(objNameMatch($what,1,$$obje[0],$$obje[3])&&(streq($state,'')||streq($state,$$obje[1]))){
+      return $i;
     }
-    if ($wizard) {
-        my $firstLtr = substr $cmd, 0, 1;
-        return wizCmd(substr $cmd, 1) if ($firstLtr eq '!');
-        return inspect($cmd) if ($firstLtr eq '/');
+    $i+=1;
+  }
+  return -1;
+}
+sub hereUser{ my ($target,$ncase)= @_;
+  if(getwdef(getwdef($$cur{'room'},'f',{}),'loner',0)){
+    return [0,''];
+  }
+  my $users=$$cur{'roomst'}{'u'};
+  for my $uid (@{hkeys($users)}){
+    my $val=$$users{$uid};
+    my $cases=asplit(' ',$$val[2]);
+    my $name=($ncase&&$ncase<=len($cases))?$$cases[$ncase-1]:$$val[0];
+    if(streq($name,$target)){
+      return [$uid,$name];
     }
-    return $events . msg('nocmd');
+  }
+  return [0,''];
 }
-
-sub updateUserTimestamp {
-    my $roomst = $$cur{'roomst'};
-    my $uid = $$cur{'uid'};
-    if ($$cur{'ts'} - $$roomst{'u'}{$uid}[1] > $goSleepTime/2) {
-        $$roomst{'u'}{$uid}[1] = $$cur{'ts'};
-        roomstate($$cur{'rid'}, $roomst)
+sub initObj{ my ($textWithFlags,$synonyms)= @_;
+  my ($text,$flags)=@{initTrailingFlags($textWithFlags)};
+  my $descr=asplit('\|',$text);
+  my $i=0;
+  while($i<len($descr)){
+    $$descr[$i]=trim($$descr[$i]);
+    $i+=1;
+  }
+  return {'d'=>$descr,'f'=>$flags,'s'=>$synonyms,};
+}
+sub initRoom{ my ($initstr)= @_;
+  my ($text,$flags)=@{initTrailingFlags($initstr)};
+  return {'d'=>$text,'w'=>[],'f'=>$flags,};
+}
+sub initTrailingFlags{ my ($initstr)= @_;
+  my $arg=asplit('\s+#',$initstr);
+  my $text=ashift($arg);
+  my $flags={};
+  for my $a (@{$arg}){
+    my ($f,$v)=@{splitFill(':',$a,2)};
+    $$flags{$f}=numOrStr($v||1);
+  }
+  return [$text,$flags];
+}
+sub initUser{ my ($uid)= @_;
+  my $start=rd_meta('start')||'start';
+  my $usr={'rm'=>$start,'o'=>[],'seen'=>[],'ev'=>[],'f'=>{},};
+  wr_user($uid,$usr);
+  my $uhandle=randomHandle();
+  my $userd={'h'=>$uhandle,'n'=>$uhandle,'g'=>'f','d'=>'',};
+  wr_userdata($uid,$userd);
+  wr_handle($uhandle,$uid);
+  my $roomst=rd_roomst($start)||{};
+  $$roomst{'u'}{$uid}=[$uhandle,0,$$userd{'n'}];
+  wr_roomst($start,$roomst);
+  return $usr;
+}
+sub instObj{ my ($oid,$proto)= @_;
+  my $start=getwdef($$proto{'f'},'s','');
+  if(!$start){
+    return '';
+  }
+  my $state=getwdef($$proto{'f'},'init',0);
+  my $places=asplit(',',$start);
+  my $rid=withzone2($$places[int(rand()*len($places))],$oid);
+  my $roomst=rd_roomst($rid);
+  if(!$roomst){
+    writeln('No such room: ',$rid);
+    return '';
+  }
+  my $obje=rd_obj($oid);
+  if(!$obje){
+    writeln('No such object: ',$obje);
+    return '';
+  }
+  apush($$roomst{'o'},[$oid,$state,$$obje{'d'}[$state],$$obje{'s'}]);
+  wr_roomst($rid,$roomst);
+  return $rid;
+}
+sub isAwake{ my ($t)= @_;
+  return $$cur{'ts'}-$t<=$goSleepTime;
+}
+sub isExpiring{ my ($t)= @_;
+  return $$cur{'ts'}-$t>$goExpiredTime;
+}
+sub look_int{ my ($rid,$rm,$roomst,$short)= @_;
+  my $descr=getwdef($rm,'d','no room #' . $rid);
+  my ($res,$long)=@{splitFill('\|',$descr,2)};
+  $res=paint($res,'H');
+  if($short){
+    $short=0;
+    for my $vis (@{$$cur{'user'}{'seen'}}){
+      if(streq($vis,$rid)){
+        $short=1;
+      }
     }
-}
-
-sub withzone {
-    return ($_[0] =~ /\./) ? $_[0] : zone($_[1]) . ".$_[0]";
-}
-
-sub you {
-    my $case = $_[0] // 0;
-    state @you;
-    unless (@you) {
-        my $youstr = msg('you');
-        @you = split / /, $youstr;
-        while (@you < 4) {
-            push @you, $you[0];
-        }
+  }
+  if(!streq($long,'')&&!$short){
+    $res.="\n" . $long;
+  }
+  my $objdescr=[];
+  for my $rob (@{getwdef($roomst,'o',[])}){
+    apush($objdescr,paint($$rob[2],'O'));
+  }
+  if(len($objdescr)>0){
+    $res.="\n" . msga('hereare',[ajoin(', ',$objdescr)]);
+  }
+  my $flags=getwdef($rm,'f',{});
+  my $loner=getwdef($flags,'loner',0);
+  my $uid=$$cur{'uid'};
+  for my $u (@{hkeys($$roomst{'u'})}){
+    if(streq($u,$uid)){
+      next;
     }
-    return $you[$case];
-}
-
-sub zone {
-    my $src = $_[0] // $$cur{'rid'};
-    return $src =~ s/\..*//r;
-}
-
-sub z_chdescr {
-    $$cur{'userd'}{'d'} = $_[0];
-    userdata($$cur{'uid'}, $$cur{'userd'});
-    return msg("descrchanged");
-}
-
-sub z_chgender {
-    my $gen = substr $_[0], 0, 1;
-    $$cur{'userd'}{'g'} = $gen;
-    userdata($$cur{'uid'}, $$cur{'userd'});
-    return msg("gender.$gen");
-}
-
-sub z_chname {
-    my $nom = shift @_;
-    my @cases = @_;
-    if (handle($nom)) {
-        return (msg('nameexists'), 1);
+    my $urec=$$roomst{'u'}{$u};
+    if(!isExpiring($$urec[1])){
+      my $udescr=msga(isAwake($$urec[1])?'hereuser':'heresleep',[$$urec[0]]);
+      if(!$loner){
+        $res.="\n" . paint($udescr,'U');
+      }
     }
-    handle($$cur{'userd'}{'h'}, '!del');
-    handle($nom, $$cur{'uid'});
-    $$cur{'userd'}{'n'} = join(' ', @cases);
-    $$cur{'userd'}{'h'} = $nom;
-    userdata($$cur{'uid'}, $$cur{'userd'});
-    my $userinroom = $$cur{'roomst'}{'u'}{$$cur{'uid'}};
-    $$userinroom[0] = $nom;
-    $$userinroom[2] = $$cur{'userd'}{'n'};
-    roomstate($$cur{'rid'}, $$cur{'roomst'});
-    return msg('namechanged', $nom, @cases);
-}
-
-sub z_drop {
-    my ($msg, $what, $obj, $proto) = objFromUser($_[0]);
-    return $msg unless defined($obj);
-    user($$cur{'uid'}, $$cur{'user'});
-    if (exists $$proto{'f'}{'nodrop'}) {
-        my $room = instObj($$obj[0], $proto);
-        return msg($room ? 'disapp' : 'disint', $what);
-    } else {
-        push @{$$cur{'roomst'}{'o'}}, $obj;
-        roomstate($$cur{'rid'}, $$cur{'roomst'});
-        return msg('drop', $what);
+    else{
+      expireChar($u,$rid,$roomst);
     }
+  }
+  markSeen($rid);
+  return $res;
 }
-
-sub z_examine {
-    my $what = $_[0];
-    if ($what eq 'here') {
-        my $rd = roomdescr($$cur{'rid'});
-        return $rd || msg('nodescr');
+sub markSeen{ my ($rid)= @_;
+  my $seen=$$cur{'user'}{'seen'};
+  my $pos=0;
+  while($pos<len($seen)){
+    if(streq($$seen[$pos],$rid)){
+      last;
     }
-    my $oid = '';
-    my $roomst = $$cur{'roomst'};
-    my $idx = hasObj($roomst, $what);
-    if ($idx >= 0) {
-        $oid = $$roomst{'o'}[$idx][0];
-    } else {
-        my $user = $$cur{'user'};
-        $idx = hasObj($user, $what);
-        $oid = $$user{'o'}[$idx][0] unless $idx < 0;
+    $pos+=1;
+  }
+  if($pos<len($seen)){
+    while($pos<len($seen)-1){
+      $$seen[$pos]=$$seen[$pos+1];
+      $pos+=1;
     }
-    if ($oid) {
-        my $descr = objdescr($oid);
-        return $descr // msg('nodescr');
+    apop($seen);
+  }
+  aunshift($seen,$rid);
+  while(len($seen)>$pathMem){
+    apop($seen);
+  }
+  wr_user($$cur{'uid'},$$cur{'user'});
+}
+sub msg{ my ($key)= @_;
+  return msga($key,[]);
+}
+sub msga{ my ($key,$args)= @_;
+  my $msge=$key?rd_msg($key):ashift($args);
+  if(!$msge){
+    return 'msg: #' . $key . (len($args)?' [' . ajoin(',',$args) . ']':'');
+  }
+  $msge=msgrand($msge);
+  my $i=0;
+  while($i<len($args)){
+    $msge=subst($msge,'\$' . ($i+1),$$args[$i]);
+    $i+=1;
+  }
+  if(match($msge,'\$u')){
+    my $msg1=subst($msge,'\$u',$$cur{'userd'}{'h'});
+    $msge=subst($msge,'\$u',you(0));
+    if($amendMsgFunc){
+      $msge=callname($amendMsgFunc,[$msge,'p']);
+      $msg1=callname($amendMsgFunc,[$msg1,$$cur{'userd'}{'g'}]);
     }
-    my $ud;
-    if ($what eq 'self') {
-        $ud = $$cur{'userd'};
-    } else {
-        my ($uid, undef) = hereUser($what, 3);
-        return msg('noobj') if !$uid;
-        $ud = userdata($uid);
+    my ($whomid,$msg2)=@{['','']};
+    if(match($msge,'\$v')){
+      my $case=substr($msge,index($msge,'$v')+2,1);
+      my $whom=apop($args);
+      $whomid=apop($args);
+      $msge=subst($msge,'\$v\d',$whom);
+      $msg2=subst($msg1,'\$v\d',you($case));
+      $msg1=subst($msg1,'\$v\d',$whom);
     }
-    return $$ud{'d'} || msg('nodescr');
+    notify($msg1,$whomid,$msg2);
+  }
+  return $msge;
 }
-
-sub z_get {
-    return msg('nocapacity', you(2)) if @{$$cur{'user'}{'o'}} >= $maxObjInHands;
-    my ($msg, $what, $obj, $proto) = objFromRoom($_[0]);
-    return $msg unless defined($obj);
-    roomstate($$cur{'rid'}, $$cur{'roomst'});
-    push @{$$cur{'user'}{'o'}}, $obj;
-    user($$cur{'uid'}, $$cur{'user'});
-    return msg('get', $what);
+sub msgrand{ my ($m)= @_;
+  my $ms=asplit('\|',$m);
+  return $$ms[int(rand()*len($ms))];
 }
-
-sub z_give {
-    my ($msg, $what, $obj, $proto) = objFromUser($_[0]);
-    return $msg unless defined($obj);
-    my $whom = $_[1];
-    my ($whomid, $nameCase) = hereUser($whom, 2);
-    return msg('nouserhere', $whom) unless $whomid;
-    my $recipient = user($whomid);
-    return msg('nocapacity', $whom) if @{$$recipient{'o'}} >= $maxObjInHands;
-    user($$cur{'uid'}, $$cur{'user'});
-    if (exists $$proto{'f'}{'nogive'}) {
-        my $room = instObj($what, $proto);
-        return msg('lost', $what) . "\n" . msg($room ? 'disapp' : 'disint', $what);
+sub newUserComes{ my ($uid,$cmd)= @_;
+  my $cmds=rd_meta('cmds')||[];
+  if(len($cmds)==0){
+    $cmds=[["ready","Banzai! :)"]];
+  }
+  for my $c (@{$cmds}){
+    if(match($cmd,'^(?i)' . $$c[0] . '$')&&streq($$c[1],'Banzai! :)')){
+      initUser($uid);
+      return msg('greetnew');
     }
-    push @{$$recipient{'o'}}, $obj;
-    user($whomid, $recipient);
-    my $res = msg('give', $what, $whomid, $whom);
-    $res .= ' ' . msg('funny') if $$cur{'uid'} eq $whomid;
-    return $res;
+  }
+  return msg('newuser');
 }
-
-sub z_grant {
-    my $oid = withzone($_[0]);
-    my $st = 0;
-    my $obj = obj($oid);
-    return 'No such object' unless ($obj);
-    push @{$$cur{'user'}{'o'}}, [$oid, $st, $$obj{'d'}[$st], $$obj{'s'}];
-    user ($$cur{'uid'}, $$cur{'user'});
-    return msg('granted', $$obj{'d'}[$st]);
-}
-
-sub z_haveGender {
-    return $$cur{'userd'}{'g'} eq $_[0];
-}
-
-sub z_haveObj {
-    my ($obj, $state) = split /=/, $_[0], 2;
-    $state = $_[1] if !defined($state);
-    $obj = withzone($obj);
-    return hasObj($$cur{'user'}, $obj, $state) >= 0;
-}
-
-sub z_hereObj {
-    my ($obj, $state) = split /=/, $_[0], 2;
-    $state = $_[1] if !defined($state);
-    return hasObj($$cur{'roomst'}, $obj, $state) >= 0;
-}
-
-sub z_inv {
-    my $user = $$cur{'user'};
-    my @objdescr = map $$_[2], @{$$user{'o'} || []};
-    return msg('inv-none') unless @objdescr;
-    return msg('inv', join(', ', @objdescr));
-}
-
-sub z_look {
-    my $rid = shift @_;
-    my $short = @_ ? $_[0] : 0;
-    my ($room, $roomst);
-    if (!defined($rid)) {
-        $rid = $$cur{'rid'};
-        $room = $$cur{'room'};
-        $roomst = $$cur{'roomst'};
-
-    } else {
-        $room = room($rid);
-        $roomst = roomstate($rid);
+sub notify{ my ($msg,$whomid,$msg2)= @_;
+  my $uid=$$cur{'uid'};
+  my $rs=$$cur{'roomst'};
+  my $users=$$rs{'u'};
+  if(getwdef(getwdef($$cur{'room'},'f',{}),'loner',0)){
+    return;
+  }
+  for my $id (@{hkeys($users)}){
+    my $urec=$$users{$id};
+    if(streq($id,$uid)||!isAwake($$urec[1])){
+      next;
     }
-    my $descr = $$room{'d'} || "no room #$rid";
-    my ($res, $long) = splitAndFill(qr/\|/, $descr, 2);
-    $res = paint($res, 'H');
-    $res .= "\n$long" if ($long && !($short && grep($_ eq $rid, @{$$cur{'user'}{'seen'}})));
-    my @objdescr = map paint($$_[2], 'O'), @{$$roomst{'o'} || []};
-    $res .= "\n" . msg('hereare', join(', ', @objdescr)) if (@objdescr);
-    my $loner = +($$room{'f'}//{})->{'loner'}//0;
-    for my $u (keys %{$$roomst{'u'}}) {
-        next if ($u eq $$cur{'uid'});
-        my @urec = @{$$roomst{'u'}{$u}};
-        unless (isExpiring($urec[1])) {
-            $res .= "\n" . paint(msg(isAwake($urec[1]) ? 'hereuser' : 'heresleep', $urec[0]), 'U') unless $loner;
-        } else {
-            expireChar($u, $rid, $roomst);
-        }
+    my $other=rd_user($id);
+    apush($$other{'ev'},streq($id,$whomid)?$msg2:$msg);
+    wr_user($id,$other);
+  }
+}
+sub numOrStr{ my ($v)= @_;
+  return match($v,'^\d.*')?int($v):($v . "");
+}
+sub objFrom{ my ($where,$what,$detach,$nomsg)= @_;
+  my $idx=hasObj($where,$what,'');
+  if($idx<0){
+    return [msga($nomsg,[$what]),0,0,0];
+  }
+  my $obje=$$where{'o'}[$idx];
+  my $oid=$$obje[0];
+  my $proto=rd_obj($oid);
+  if($detach){
+    if(haskey('noget',$$proto{'f'})){
+      return [msg('noget'),0,0,0];
     }
-    markSeen($rid);
-    return $res;
-}
-
-sub z_objState {
-    my ($target, $change) = @_;
-    my ($msg, $what, $obj, $proto) = objFromRoom($target, 1);
-    return $msg unless defined($obj);
-    $$obj[1] = $change;
-    $$obj[2] = $$proto{'d'}[$change];
-    roomstate($$cur{'rid'}, $$cur{'roomst'});
-    return msg('ok');
-}
-
-sub z_reset {
-    return msg('nouserrst') if @{$$cur{'user'}{'o'}};
-    handle($$cur{'userd'}{'h'}, '!del');
-    user($$cur{'uid'}, '!del');
-    userdata($$cur{'uid'}, '!del');
-    return msg('userreset');
-}
-
-sub z_say {
-    my $phrase = $_[0];
-    $phrase = trim($phrase);
-    my $lastchr = substr $phrase, -1;
-    my $msg = $lastchr eq '?' ? 'asked' : ($lastchr eq '!' ? 'excld' : 'said');
-    $msg = msg($msg, $phrase);
-    return $msg;
-}
-
-sub z_social {
-    if (@_ == 1) {
-        return msg('', $_[0])
+    my $last=apop($$where{'o'});
+    if($idx<len($$where{'o'})){
+      $$where{'o'}[$idx]=$last;
     }
-    my $whom = shift @_;
-    my $case = 3;
-    if ($_[-1] =~ /\d+/) {
-        $case = pop @_;
+  }
+  return ['',$what,$obje,$proto];
+}
+sub objFromRoom{ my ($what,$detach)= @_;
+  return objFrom($$cur{'roomst'},$what,$detach,'noobj');
+}
+sub objFromUser{ my ($what,$detach)= @_;
+  return objFrom($$cur{'user'},$what,$detach,'haveno');
+}
+sub objNameMatch{ my ($name,$flex,$oid,$syn)= @_;
+  if(streq($name,$oid)||streq($name,subst($oid,'.*\.',''))){
+    return 1;
+  }
+  for my $s (@{asplit('\,',$syn)}){
+    my $cases=asplit('\|',$s);
+    if(streq($name,$$cases[$flex<len($cases)?$flex:0])){
+      return 1;
     }
-    my $action = msgrand join ' ', @_;
-    my ($whomid, $nameCase) = hereUser($whom, $case);
-    return msg('nouserhere', $whom) unless $whomid;
-    return msg('social' . $case, $action, $whomid, $whom);
+  }
+  return 0;
 }
-
-sub z_teleport {
-    my $where = $_[0];
-    $where = withzone($where);
-    my $newLook = z_look($where, 1);
-    my $us = $$cur{'user'};
-    my $h = $$cur{'userd'}{'h'};
-    my $uid = $$cur{'uid'};
-    $$us{'rm'} = $where;
-    user($uid, $us);
-    my $userinroom = $$cur{'roomst'}{'u'}{$uid};
-    delete($$cur{'roomst'}{'u'}{$uid});
-    roomstate($$cur{'rid'}, $$cur{'roomst'});
-    my $rsnew = roomstate($where);
-    $$userinroom[1] = $$cur{'ts'};
-    $$rsnew{'u'}{$uid} = $userinroom;
-    roomstate($where, $rsnew);
-    msg('exits', $h);
-    $$cur{'rid'} = $where;
-    $$cur{'room'} = room($where);
-    $$cur{'roomst'} = $rsnew;
-    msg('enters', $h);
-    return $newLook;
+sub paint{ my ($s,$c)= @_;
+  return match($s,'%:')?$s:'%:' . $c . $s . ':%';
 }
-
-sub z_walk {
-    my $dir = lc(shift @_);
-    for my $way (@{$$cur{'room'}{'w'}}) {
-        my ($d0, $t0) = split / /, $way, 2;
-        $d0 =~ s/^\.//;
-        my ($d, $rulestr) = split /\?/, $d0, 2;
-        next unless ($d eq $dir);
-        if (defined $rulestr) {
-            my @rule = split /\|/, $rulestr;
-            my $predicate = shift @rule;
-            my $fn = eval('\&z_' . $predicate);
-            next unless &$fn(@rule);
-        }
-        my ($tgt, $msg) = splitAndFill(qr/\|/, $t0, 2);
-        $msg = z_teleport($tgt) . ($msg?"\n$msg":'') if ($tgt);
-        return msgrand($msg);
+sub randomHandle{
+  my $noun=['zaya','ptec','pchol','wowk','lissa','luan','kyrin','bear','schmel','zhook','tigra'];
+  my $adj=['happy','sad','jolly','jumping','hideous','proud','cute','stout','vulgar','creative','flying','cold','hot'];
+  while(1){
+    my $h=$$adj[int(rand()*len($adj))] . '-' . $$noun[int(rand()*len($noun))];
+    if(!rd_handle($h)){
+      return $h;
     }
-    return msg('noway');
+  }
 }
-
-sub z_ways {
-    my %res;
-    for my $way (@{$$cur{'room'}{'w'}}) {
-        my ($d0, $t0) = split / /, $way, 2;
-        next if $d0 =~ /^\./;
-        $d0 =~ s/\|.*//;
-        $res{$d0} = 1
+sub reportEvents{ my ($uid,$usr)= @_;
+  if(!$usr){
+    return '';
+  }
+  my $evs=[];
+  for my $e (@{$$usr{'ev'}}){
+    apush($evs,paint($e,'E'));
+  }
+  my $res=ajoin("\n",$evs);
+  $$usr{'ev'}=[];
+  wr_user($uid,$usr);
+  return $res;
+}
+sub runCmd{ my ($uid,$cmd)= @_;
+  my ($verb,$tail)=@{splitFill(' ',$cmd,2)};
+  my $usr=rd_user($uid);
+  my $events=reportEvents($uid,$usr);
+  if(streq($cmd,'chkevt')){
+    return $events;
+  }
+  if(!$usr){
+    return newUserComes($uid,$cmd);
+  }
+  if(!streq($events,'')){
+    $events.="\n";
+  }
+  my $ud=rd_userdata($uid);
+  my $rid=$$usr{'rm'};
+  my $roome=rd_room($rid)||{};
+  $cur={'uid'=>$uid,'user'=>$usr,'userd'=>$ud,'ts'=>unixtimesec(),'rid'=>$rid,'room'=>$roome,'roomst'=>rd_roomst($rid)||{},};
+  my $wizard=$$cur{'ts'}<($$usr{'wiz'}||0);
+  if(!($wizard&&streq(substr($cmd,0,1),'!'))){
+    logCmd($cmd,$$cur{'uid'},$$cur{'rid'});
+  }
+  for my $c (@{$$roome{'c'}||[]}){
+    my $res=cmdMatchAndAct($$c[0],$cmd,$$c[1]);
+    if($res){
+      return $events . $res;
     }
-    return msg('ways', join(', ', keys %res));
+  }
+  for my $c (@{rd_meta('cmds')||[]}){
+    my $res=cmdMatchAndAct($$c[0],$cmd,$$c[1]);
+    if($res){
+      return $events . $res;
+    }
+  }
+  if(streq($verb,'wizpwd')&&streq($tail,$wizPwd)){
+    $$usr{'wiz'}=$$cur{'ts'}+600;
+    wr_user($uid,$usr);
+    return '10 min';
+  }
+  if($wizard){
+    my $first=substr($cmd,0,1);
+    if(streq($first,'!')){
+      return wizCmd(substr($cmd,1));
+    }
+    if(streq($first,'/')){
+      return inspect($cmd);
+    }
+  }
+  return $events . msg('nocmd');
 }
-
-1;
+sub updateUserTimestamp{
+  my $roomst=$$cur{'roomst'};
+  my $uid=$$cur{'uid'};
+  if($$cur{'ts'}-$$roomst{'u'}{$uid}[1]>$goSleepTime/2){
+    $$roomst{'u'}{$uid}[1]=$$cur{'ts'};
+    wr_roomst($$cur{'rid'},$roomst);
+  }
+}
+sub withzone{ my ($id)= @_;
+  return withzone2($id,$$cur{'rid'});
+}
+sub withzone2{ my ($id,$src)= @_;
+  return match($id,'\.')?$id:subst($src,'\..*','') . '.' . $id;
+}
+my $youcases=0;
+sub you{ my ($case)= @_;
+  if(!$youcases){
+    $youcases=asplit(' ',msg('you'));
+    while(len($youcases)<4){
+      apush($youcases,$$youcases[0]);
+    }
+  }
+  return $$youcases[$case];
+}
+sub z_chdescr{ my ($descr)= @_;
+  $$cur{'userd'}{'d'}=$descr;
+  wr_userdata($$cur{'uid'},$$cur{'userd'});
+  return msg('descrchanged');
+}
+sub z_chgender{ my ($gen)= @_;
+  $gen=substr($gen,0,1);
+  $$cur{'userd'}{'g'}=$gen;
+  wr_userdata($$cur{'uid'},$$cur{'userd'});
+  return msg('gender.' . $gen);
+}
+sub z_chname{ my ($cases)= @_;
+  my $nom=ashift($cases);
+  if(rd_handle($nom)){
+    return msg('nameexists');
+  }
+  wr_handle($$cur{'userd'}{'h'},'!del');
+  wr_handle($nom,$$cur{'uid'});
+  $$cur{'userd'}{'n'}=ajoin(' ',$cases);
+  $$cur{'userd'}{'h'}=$nom;
+  wr_userdata($$cur{'uid'},$$cur{'userd'});
+  my $userinroom=$$cur{'roomst'}{'u'}{$$cur{'uid'}};
+  $$userinroom[0]=$nom;
+  $$userinroom[2]=$$cur{'userd'}{'n'};
+  wr_roomst($$cur{'rid'},$$cur{'roomst'});
+  aunshift($cases,$nom);
+  return msga('namechanged',$cases);
+}
+sub z_drop{ my ($objname)= @_;
+  my ($msge,$what,$obje,$proto)=@{objFromUser($objname,1)};
+  if(!$obje){
+    return $msge;
+  }
+  wr_user($$cur{'uid'},$$cur{'user'});
+  if(haskey('nodrop',$$proto{'f'})){
+    my $room=instObj($$obje[0],$proto);
+    return msga($room?'disapp':'disint',[$what]);
+  }
+  apush($$cur{'roomst'}{'o'},$obje);
+  wr_roomst($$cur{'rid'},$$cur{'roomst'});
+  return msga('drop',[$what]);
+}
+sub z_examine{ my ($what)= @_;
+  if(streq($what,'here')){
+    my $rd=rd_roomdes($$cur{'rid'});
+    return $rd?$rd:msg('nodescr');
+  }
+  my $oid=0;
+  my $roomst=$$cur{'roomst'};
+  my $idx=hasObj($roomst,$what,'');
+  if($idx>=0){
+    $oid=$$roomst{'o'}[$idx][0];
+  }
+  else{
+    my $usr=$$cur{'user'};
+    $idx=hasObj($usr,$what,'');
+    if($idx>=0){
+      $oid=$$usr{'o'}[$idx][0];
+    }
+  }
+  if($oid){
+    my $descr=rd_objdes($oid);
+    return $descr?$descr:msg('nodescr');
+  }
+  my $ud=$$cur{'userd'};
+  if(!streq($what,'self')){
+    my ($uid,$name)=@{hereUser($what,3)};
+    if(!$uid){
+      return msg('noobj');
+    }
+    $ud=rd_userdata($uid);
+  }
+  return $$ud{'d'}?$$ud{'d'}:msg('nodescr');
+}
+sub z_get{ my ($objname)= @_;
+  if(len($$cur{'user'}{'o'})>=$maxObjInHands){
+    return msga('nocapacity',[you(2)]);
+  }
+  my ($msge,$what,$obje,$proto)=@{objFromRoom($objname,1)};
+  if(!$obje){
+    return $msge;
+  }
+  wr_roomst($$cur{'rid'},$$cur{'roomst'});
+  apush($$cur{'user'}{'o'},$obje);
+  wr_user($$cur{'uid'},$$cur{'user'});
+  return msga('get',[$what]);
+}
+sub z_give{ my ($args)= @_;
+  my ($objword,$whom)=@{$args};
+  my ($msge,$what,$obje,$proto)=@{objFromUser($objword,1)};
+  if(!$obje){
+    return $msge;
+  }
+  my ($whomid,$nameCase)=@{hereUser($whom,2)};
+  if(!$whomid){
+    return msga('nouserhere',[$whom]);
+  }
+  my $recipient=rd_user($whomid);
+  if(len($$recipient{'o'})>=$maxObjInHands){
+    return msga('nocapacity',[$whom]);
+  }
+  wr_user($$cur{'uid'},$$cur{'user'});
+  if(haskey('nogive',$$proto{'f'})){
+    my $room=instObj($what,$proto);
+    return msga('lost',[$what]) . "\n" . msga($room?'disapp':'disint',[$what]);
+  }
+  apush($$recipient{'o'},$obje);
+  wr_user($whomid,$recipient);
+  my $res=msga('give',[$what,$whomid,$whom]);
+  if(streq($$cur{'uid'},$whomid)){
+    $res.=' ' . msg('funny');
+  }
+  return $res;
+}
+sub z_grant{ my ($oid)= @_;
+  $oid=withzone($oid);
+  my $st=0;
+  my $object=rd_obj($oid);
+  if(!$object){
+    return 'No such object';
+  }
+  apush($$cur{'user'}{'o'},[$oid,$st,$$object{'d'}[$st],$$object{'s'}]);
+  wr_user($$cur{'uid'},$$cur{'user'});
+  return msga('granted',[$$object{'d'}[$st]]);
+}
+sub z_haveGender{ my ($args)= @_;
+  return streq($$cur{'userd'}{'g'},$$args[0]);
+}
+sub z_haveObj{ my ($args)= @_;
+  my $args0=splitFill('=',$$args[0],2);
+  my ($obj,$state)=@{$args0};
+  if(streq($state,'')&&len($args)>1){
+    $state=$$args[1];
+  }
+  $obj=withzone($obj);
+  return hasObj($$cur{'user'},$obj,$state)>=0;
+}
+sub z_hereObj{ my ($args)= @_;
+  my ($obj,$state)=@{splitFill('=',$$args[0],2)};
+  if(streq($state,'')&&len($args)>1){
+    $state=$$args[1];
+  }
+  return hasObj($$cur{'roomst'},$obj,$state)>=0;
+}
+sub z_inv{
+  my $objdescr=[];
+  for my $o (@{getwdef($$cur{'user'},'o',[])}){
+    apush($objdescr,$$o[2]);
+  }
+  if(len($objdescr)==0){
+    return msg('inv-none');
+  }
+  return msga('inv',[ajoin(', ',$objdescr)]);
+}
+sub z_look{
+  return look_int($$cur{'rid'},$$cur{'room'},$$cur{'roomst'},0);
+}
+sub z_objState{ my ($args)= @_;
+  my ($target,$change)=@{$args};
+  my ($msge,$what,$obje,$proto)=@{objFromRoom($target,0)};
+  if(!$obje){
+    return $msge;
+  }
+  $$obje[1]=$change;
+  $$obje[2]=$$proto{'d'}[$change];
+  wr_roomst($$cur{'rid'},$$cur{'roomst'});
+  return msg('ok');
+}
+sub z_reset{
+  if(len($$cur{'user'}{'o'})>0){
+    return msg('nouserrst');
+  }
+  wr_handle($$cur{'userd'}{'h'},'!del');
+  wr_user($$cur{'uid'},'!del');
+  wr_userdata($$cur{'uid'},'!del');
+  return msg('userreset');
+}
+sub z_say{ my ($phrase)= @_;
+  $phrase=trim($phrase);
+  my $lastchr=substr($phrase,-1);
+  my $m=streq($lastchr,'?')?'asked':streq($lastchr,'!')?'excld':'said';
+  return msga($m,[$phrase]);
+}
+sub z_social{ my ($arg)= @_;
+  if(!isarray($arg)){
+    return msga('',[$arg]);
+  }
+  my $whom=ashift($arg);
+  my $case=3;
+  if(match($$arg[len($arg)-1],'\d+')){
+    $case=apop($arg);
+  }
+  my $action=msgrand(ajoin(' ',$arg));
+  my ($whomid,$nameCase)=@{hereUser($whom,$case)};
+  if($whomid==0){
+    return msga('nouserhere',[$whom]);
+  }
+  return msga('social' . $case,[$action,$whomid,$whom]);
+}
+sub z_teleport{ my ($where)= @_;
+  $where=withzone($where);
+  my $newroom=rd_room($where);
+  my $newrs=rd_roomst($where);
+  my $newLook=look_int($where,$newroom,$newrs,1);
+  my $uhandle=$$cur{'userd'}{'h'};
+  my $uid=$$cur{'uid'};
+  $$cur{'user'}{'rm'}=$where;
+  wr_user($uid,$$cur{'user'});
+  my $userinroom=$$cur{'roomst'}{'u'}{$uid};
+  delkey($$cur{'roomst'}{'u'},$uid);
+  wr_roomst($$cur{'rid'},$$cur{'roomst'});
+  $$userinroom[1]=$$cur{'ts'};
+  $$newrs{'u'}{$uid}=$userinroom;
+  wr_roomst($where,$newrs);
+  msga('exits',[$uhandle]);
+  $$cur{'rid'}=$where;
+  $$cur{'room'}=$newroom;
+  $$cur{'roomst'}=$newrs;
+  msga('enters',[$uhandle]);
+  return $newLook;
+}
+sub z_walk{ my ($userdir)= @_;
+  $userdir=lc($userdir);
+  for my $way (@{$$cur{'room'}{'w'}}){
+    my ($dir0,$tail)=@{splitFill(' ',$way,2)};
+    $dir0=subst($dir0,'^\.','');
+    my ($dir,$rulestr)=@{splitFill('\?',$dir0,2)};
+    if(!streq($dir,$userdir)){
+      next;
+    }
+    if(!streq($rulestr,'')){
+      my $rule=asplit('\|',$rulestr);
+      my $predicate=ashift($rule);
+      if(!callname('z_' . $predicate,[$rule])){
+        next;
+      }
+    }
+    my ($tgt,$msge)=@{splitFill('\|',$tail,2)};
+    if(!streq($tgt,'')){
+      $msge=z_teleport($tgt) . (streq($msge,'')?'':"\n");
+    }
+    return msgrand($msge);
+  }
+  return msg('noway');
+}
+sub z_ways{
+  my $res={};
+  for my $way (@{$$cur{'room'}{'w'}}){
+    my $dir=subst($way,'\s.*','');
+    if(!streq(substr($dir,0,1),'.')){
+      $$res{subst($dir,'\|.*','')}=1;
+    }
+  }
+  return msga('ways',[ajoin(', ',hkeys($res))]);
+}
+my $kernelEndVariable=1;
