@@ -87,7 +87,14 @@ sub wr_roomst{ my ($rid,$v)= @_;
   kvset($rid . '-rs',$v);
 }
 sub rd_roomst{ my ($rid)= @_;
-  return kvget($rid . '-rs');
+  my $rs=kvget($rid . '-rs');
+  if(!haskey('o',$rs)){
+    $$rs{'o'}=[];
+  }
+  if(!haskey('u',$rs)){
+    $$rs{'u'}={};
+  }
+  return $rs;
 }
 sub wr_roomdes{ my ($rid,$v)= @_;
   kvset($rid . '-rd',$v);
@@ -356,11 +363,11 @@ sub msga{ my ($key,$args)= @_;
     }
     my ($whomid,$msg2)=@{['','']};
     if(match($msge,'\$v')){
-      my $case=substr($msge,index($msge,'$v')+2,1);
+      my $ncase=substr($msge,index($msge,'$v')+2,1);
       my $whom=apop($args);
       $whomid=apop($args);
       $msge=subst($msge,'\$v\d',$whom);
-      $msg2=subst($msg1,'\$v\d',you($case));
+      $msg2=subst($msg1,'\$v\d',you($ncase));
       $msg1=subst($msg1,'\$v\d',$whom);
     }
     notify($msg1,$whomid,$msg2);
@@ -531,14 +538,14 @@ sub withzone2{ my ($id,$src)= @_;
   return match($id,'\.')?$id:subst($src,'\..*','') . '.' . $id;
 }
 my $youcases=0;
-sub you{ my ($case)= @_;
+sub you{ my ($ncase)= @_;
   if(!$youcases){
     $youcases=asplit(' ',msg('you'));
     while(len($youcases)<4){
       apush($youcases,$$youcases[0]);
     }
   }
-  return $$youcases[$case];
+  return $$youcases[$ncase];
 }
 sub z_chdescr{ my ($descr)= @_;
   $$cur{'userd'}{'d'}=$descr;
@@ -633,7 +640,7 @@ sub z_give{ my ($args)= @_;
   if(!$obje){
     return $msge;
   }
-  my ($whomid,$nameCase)=@{hereUser($whom,2)};
+  my ($whomid,$ncase)=@{hereUser($whom,2)};
   if(!$whomid){
     return msga('nouserhere',[$whom]);
   }
@@ -728,16 +735,16 @@ sub z_social{ my ($arg)= @_;
     return msga('',[$arg]);
   }
   my $whom=ashift($arg);
-  my $case=3;
+  my $ncase=3;
   if(match($$arg[len($arg)-1],'\d+')){
-    $case=apop($arg);
+    $ncase=apop($arg);
   }
   my $action=msgrand(ajoin(' ',$arg));
-  my ($whomid,$nameCase)=@{hereUser($whom,$case)};
+  my ($whomid,$ncase2)=@{hereUser($whom,$ncase)};
   if($whomid==0){
     return msga('nouserhere',[$whom]);
   }
-  return msga('social' . $case,[$action,$whomid,$whom]);
+  return msga('social' . $ncase,[$action,$whomid,$whom]);
 }
 sub z_teleport{ my ($where)= @_;
   $where=withzone($where);

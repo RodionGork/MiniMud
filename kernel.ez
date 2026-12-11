@@ -28,7 +28,7 @@ fn rd_objdes(rid) {ret kvget(rid . '-od');}
 fn wr_room(rid, v) {kvset(rid . '-r', v);}
 fn rd_room(rid) {ret kvget(rid . '-r');}
 fn wr_roomst(rid, v) {kvset(rid . '-rs', v);}
-fn rd_roomst(rid) {ret kvget(rid . '-rs');}
+fn rd_roomst(rid) {def rs = kvget(rid . '-rs'); if(!haskey('o', rs))rs{'o'}=[];if(!haskey('u', rs))rs{'u'}={};ret rs;}
 fn wr_roomdes(rid, v) {kvset(rid . '-rd', v);}
 fn rd_roomdes(rid) {ret kvget(rid . '-rd');}
 fn wr_user(uid, v) {kvset(uid . '-u', v);}
@@ -55,7 +55,7 @@ fn cmdMatchAndAct(pat, cmd, act) {
     if (!m)
         ret '';
     if (eq(ss(act, 0, 1), '[')) {
-        def (predicate, tail) = splitFill(' ', substr(act, 1), 2);
+        def (predicate, tail) = splitFill(' ', ss(act, 1), 2);
         def (predargs, act0) = split(']\s+', tail, 2);
         if (!callname('z_' . predicate, [[predargs]]))
             ret '';
@@ -280,11 +280,11 @@ fn msga(key, args) {
         }
         def (whomid, msg2) = ['', ''];
         if (match(msge, '\$v')) {
-            def case = ss(msge, spos(msge, '$v')+2, 1);
+            def ncase = ss(msge, spos(msge, '$v')+2, 1);
             def whom = pop(args);
             whomid = pop(args);
             msge = subst(msge, '\$v\d', whom);
-            msg2 = subst(msg1, '\$v\d', you(case));
+            msg2 = subst(msg1, '\$v\d', you(ncase));
             msg1 = subst(msg1, '\$v\d', whom);
         }
         notify(msg1, whomid, msg2);
@@ -454,13 +454,13 @@ fn withzone2(id, src) {
 
 def youcases = 0;
 
-fn you(case) {
+fn you(ncase) {
     if (!youcases) {
         youcases = split(' ', msg('you'));
         while (len(youcases) < 4)
             push(youcases, youcases[0]);
     }
-    ret youcases[case];
+    ret youcases[ncase];
 }
 
 fn z_chdescr(descr) {
@@ -554,7 +554,7 @@ fn z_give(args) {
     def (msge, what, obje, proto) = objFromUser(objword, 1);
     if (!obje)
         ret msge;
-    def (whomid, nameCase) = hereUser($whom, 2);
+    def (whomid, ncase) = hereUser($whom, 2);
     if (!whomid)
         ret msga('nouserhere', [whom]);
     def recipient = rd_user(whomid);
@@ -648,14 +648,14 @@ fn z_social(arg) {
     if (!isarray(arg))
         ret msga('', [arg]);
     def whom = shift(arg);
-    def case = 3;
+    def ncase = 3;
     if (match(arg[len(arg)-1], '\d+'))
-        case = pop(arg);
+        ncase = pop(arg);
     def action = msgrand(join(' ', arg));
-    def (whomid, nameCase) = hereUser(whom, case);
+    def (whomid, ncase2) = hereUser(whom, ncase);
     if (whomid == 0)
         ret msga('nouserhere', [whom]);
-    ret msga('social' . case, [action, whomid, whom]);
+    ret msga('social' . ncase, [action, whomid, whom]);
 }
 
 fn z_teleport(where) {

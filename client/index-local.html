@@ -1,0 +1,48 @@
+<html>
+<head>
+  <meta charset="utf-8"/>
+  <meta name="viewport" content="width=device-width, initial-scale=1"/>
+  <title>MiniMUD</title>
+  <link rel="stylesheet" href="./common.css"/>
+</head>
+<body>
+
+<div class="machine">
+  <b>Hi there! Welcome to our virtual world.</b>
+  <br/>
+  I'll be your eyes and shall be telling whatever happens around.
+  And you'll type in commands telling me what to do.
+</div>
+
+<div>
+  <input type="text" id="command" placeholder="your command, master:"/>
+</div>
+
+<script>
+function getenv(key, def) {
+    return def;
+}
+function kvget(key) {
+    return kv[key];
+}
+function kvset(k, v) {
+    kv[k] = v;
+}
+function unixtimesec() {
+    return Math.floor(new Date().getTime() / 1000);
+}
+function logCmd() {
+}
+let amendMsgFunc = false;
+</script>
+<script src="./world.js"></script>
+<script src="./kernel.js"></script>
+<script src="./common.js"></script>
+<script>
+sendCmd = function(cmd) {
+    nextEventCheck = new Date().getTime() + chkevtToBase + Math.round(Math.random() * chkevtToVar);
+    respond(runCmd('uzer', cmd));
+}
+</script>
+</body>
+</html>
