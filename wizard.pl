@@ -115,6 +115,13 @@ sub w_save {
     return "data file $fname saved";
 }
 
+sub w_saveclear {
+    my $fname = $_[0] || 'gamedata.json';
+    z_reset();
+    kvsave($fname);
+    return "data file $fname saved";
+}
+
 sub w_tlpt {
     my $tgt = shift @_;
     return 'no such room' if !defined rd_room($tgt);

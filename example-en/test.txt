@@ -67,7 +67,6 @@
     and pink building on the right
 !obj ball heavy leather ball #s:start
 !odescr ball Almost regular polyhedron made of 32 leather polygons.
-look
 !way start n prk.park
 !room yard School yard|Path stretches along the pink building from E to W
 !way start e?haveObj|prk.pass yard|passkey helps to pass the gates...
@@ -109,15 +108,4 @@ look
 !cmd pond kiss\s+frog [haveObj arrow] Frog smiled and flushed
 !cmd pond kiss\s+frog Frog exclaimed "bloody zoophile", flushed and gave you a small arrow; @grant arrow
 !obj pass:passkey,passcard,keycard white passcard | broken passkey #nodrop #s:park,pond #init:1
-
-say Here is no hren!
-get hren
-exam ball
-get ball
-n
-say I have no baby!
-drop baby
-drop ball
-myself Fine middle-aged person.
-exam myself
-!save _test.json
+!saveclear _world.js

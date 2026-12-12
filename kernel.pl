@@ -719,6 +719,8 @@ sub z_reset{
   if(len($$cur{'user'}{'o'})>0){
     return msg('nouserrst');
   }
+  delkey($$cur{'roomst'}{'u'},$$cur{'uid'});
+  wr_roomst($$cur{'rid'},$$cur{'roomst'});
   wr_handle($$cur{'userd'}{'h'},'!del');
   wr_user($$cur{'uid'},'!del');
   wr_userdata($$cur{'uid'},'!del');

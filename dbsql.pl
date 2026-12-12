@@ -51,15 +51,21 @@ sub kvget {
 }
 
 sub kvsave {
+    my $fname = $_[0];
     my %res;
     my $arr = $db->selectall_arrayref('select k, v from kv');
     for my $row (@$arr) {
         $res{$$row[0]} = $json->decode($$row[1]);
     }
-    my $j = JSON::PP->new->allow_nonref->pretty;
-    open(my $f, '>:encoding(UTF-8)', shift @_);
+    my $j = JSON::PP->new->allow_nonref;
+    open(my $f, '>:encoding(UTF-8)', $fname);
+    if ($fname =~ /\.js$/) {
+        print $f 'let kv = '
+    } else {
+        $j = $j->pretty;
+    }
     print $f $j->encode(\%res);
-    close($f)
+    close($f);
 }
 
 sub kvload {
