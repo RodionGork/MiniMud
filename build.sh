@@ -3,18 +3,32 @@ if [ "$1" != '' ]; then
   lang=$1
 fi
 
-output=$(ez-code kernel.ez -$lang)
+sources=(kernel.ez lang-ru.ez)
+rm _building.ez
+for src in "${sources[@]}"; do
+    echo "CMPL: $src"
+    output=$(ez-code $src -$lang)
+    if [ $? != "0" ]; then
+        echo "ERR: $output"
+        exit 1;
+    fi
+    cat $src >> _building.ez
+    echo >> _building.ez
+done
+
+output=$(ez-code _building.ez -$lang)
 if [ $? != "0" ]; then
-    echo "ERROR: $output"
+    echo "ERR when building combined: $output"
     exit 1;
 fi
+rm _building.ez
 
 if [ $lang = 'js' ]; then
     echo "$output" > client/kernel.js
-    exit 0;
+else
+    cat kernel_stub.pl > kernel.pl
+    echo "$output" >> kernel.pl
+    echo "1;" >> kernel.pl
 fi
 
-stub=$(cat kernel_stub.pl)
-result=$stub$'\n'$output
-echo "$result"> kernel.pl
 echo "DONE"

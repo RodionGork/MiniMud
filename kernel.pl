@@ -1,5 +1,6 @@
 use v5.16;
 use warnings;
+use utf8;
 use File::Basename;
 use lib dirname(__FILE__);
 require 'dbsql.pl';
@@ -10,9 +11,9 @@ my $amendMsgFunc = '';
 
 my $lang = $ENV{'MUD_LANG'} // '';
 if ($lang) {
-    $amendMsgFunc = 'amendMsg';
-    require "lang-$lang.pl";
+    $amendMsgFunc = 'amendMsg_' . $lang;
 }
+
 use v5.16;use warnings;
 sub callname{(\&{$_[0]})->(@{$_[1]});}
 sub delkey{delete($_[0]->{$_[1]});}
@@ -804,4 +805,27 @@ sub z_ways{
   }
   return msga('ways',[ajoin(', ',hkeys($res))]);
 }
-my $kernelEndVariable=1;
+my $ves_ru={'m'=>'','f'=>'а','p'=>'и','sm'=>'ся','sf'=>'ась','sp'=>'ись','shm'=>'ёл','shf'=>'ла','shp'=>'ли','zm'=>'','zf'=>'ла','zp'=>'ли',};
+sub verbEnding_ru{ my ($v,$flex)= @_;
+  if(streq(substr($v,-1),'л')){
+    if(!streq(substr($v,-3),'шёл')){
+      return $v . $$ves_ru{$flex};
+    }
+    return substr($v,0,-2) . $$ves_ru{'sh' . $flex};
+  }
+  elsif(streq(substr($v,-3),'лся')){
+    return substr($v,0,-2) . $$ves_ru{'s' . $flex};
+  }
+  return $v . $$ves_ru{'z' . $flex};
+}
+sub amendMsg_ru{ my ($msg,$flex)= @_;
+  my $m=matchcap($msg,'(\S+)#v');
+  my $i=0;
+  while($i<len($m)){
+    my $repl=verbEnding_ru($$m[$i],$flex);
+    $msg=subst($msg,$$m[$i] . '#v',$repl);
+    $i+=1;
+  }
+  return $msg;
+}
+1;

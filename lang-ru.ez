@@ -1,0 +1,27 @@
+def ves_ru = {'m': '', 'f': 'а', 'p': 'и',
+    'sm': 'ся', 'sf': 'ась', 'sp': 'ись',
+    'shm': 'ёл', 'shf': 'ла', 'shp': 'ли',
+    'zm': '', 'zf': 'ла', 'zp': 'ли'};
+
+fn verbEnding_ru(v, flex) {
+    if (eq(ss(v, -1), 'л')) {
+        if (!eq(ss(v, -3), 'шёл'))
+            ret v . ves_ru{flex};
+        ret ss(v, 0, -2) . ves_ru{'sh' . flex};
+    } elsif (eq(ss(v, -3), 'лся')) {
+        ret ss($v, 0, -2) . ves_ru{'s' . flex};
+    }
+    ret v . ves_ru{'z' . flex};
+}
+
+fn amendMsg_ru(msg, flex) {
+    def m = matchcap(msg, '(\S+)#v');
+    def i = 0;
+    while (i < len(m)) {
+        def repl = verbEnding_ru(m[i], flex);
+        msg = subst(msg, m[i] . '#v', repl);
+        i += 1;
+    }
+    ret msg;
+}
+

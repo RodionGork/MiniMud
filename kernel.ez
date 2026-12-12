@@ -715,4 +715,3 @@ fn z_ways() {
     ret msga('ways', [join(', ', keys(res))]);
 }
 
-def kernelEndVariable = 1;
