@@ -89,13 +89,7 @@ sub wr_roomst{ my ($rid,$v)= @_;
 }
 sub rd_roomst{ my ($rid)= @_;
   my $rs=kvget($rid . '-rs');
-  if(!haskey('o',$rs)){
-    $$rs{'o'}=[];
-  }
-  if(!haskey('u',$rs)){
-    $$rs{'u'}={};
-  }
-  return $rs;
+  return $rs?$rs:{'o'=>[],'u'=>{},};
 }
 sub wr_roomdes{ my ($rid,$v)= @_;
   kvset($rid . '-rd',$v);
@@ -243,7 +237,7 @@ sub initUser{ my ($uid)= @_;
   my $userd={'h'=>$uhandle,'n'=>$uhandle,'g'=>'f','d'=>'',};
   wr_userdata($uid,$userd);
   wr_handle($uhandle,$uid);
-  my $roomst=rd_roomst($start)||{};
+  my $roomst=rd_roomst($start);
   $$roomst{'u'}{$uid}=[$uhandle,0,$$userd{'n'}];
   wr_roomst($start,$roomst);
   return $usr;
@@ -491,7 +485,7 @@ sub runCmd{ my ($uid,$cmd)= @_;
   my $ud=rd_userdata($uid);
   my $rid=$$usr{'rm'};
   my $roome=rd_room($rid)||{};
-  $cur={'uid'=>$uid,'user'=>$usr,'userd'=>$ud,'ts'=>unixtimesec(),'rid'=>$rid,'room'=>$roome,'roomst'=>rd_roomst($rid)||{},};
+  $cur={'uid'=>$uid,'user'=>$usr,'userd'=>$ud,'ts'=>unixtimesec(),'rid'=>$rid,'room'=>$roome,'roomst'=>rd_roomst($rid),};
   my $wizard=$$cur{'ts'}<($$usr{'wiz'}||0);
   if(!($wizard&&streq(substr($cmd,0,1),'!'))){
     logCmd($cmd,$$cur{'uid'},$$cur{'rid'});

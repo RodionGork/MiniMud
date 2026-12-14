@@ -28,7 +28,7 @@ fn rd_objdes(rid) {ret kvget(rid . '-od');}
 fn wr_room(rid, v) {kvset(rid . '-r', v);}
 fn rd_room(rid) {ret kvget(rid . '-r');}
 fn wr_roomst(rid, v) {kvset(rid . '-rs', v);}
-fn rd_roomst(rid) {def rs = kvget(rid . '-rs'); if(!haskey('o', rs))rs{'o'}=[];if(!haskey('u', rs))rs{'u'}={};ret rs;}
+fn rd_roomst(rid) {def rs = kvget(rid . '-rs'); ret rs ? rs : {'o':[], 'u':{}};}
 fn wr_roomdes(rid, v) {kvset(rid . '-rd', v);}
 fn rd_roomdes(rid) {ret kvget(rid . '-rd');}
 fn wr_user(uid, v) {kvset(uid . '-u', v);}
@@ -163,7 +163,7 @@ fn initUser(uid) {
     def userd = {'h': uhandle, 'n': uhandle, 'g': 'f', 'd': ''};
     wr_userdata(uid, userd);
     wr_handle(uhandle, uid);
-    def roomst = rd_roomst(start) || {};
+    def roomst = rd_roomst(start);
     roomst{'u'}{uid} = [uhandle, 0, userd{'n'}];
     wr_roomst(start, roomst);
     ret usr;
@@ -406,7 +406,7 @@ fn runCmd(uid, cmd) {
     def rid = usr{'rm'};
     def roome = rd_room(rid) || {};
     cur = {'uid': uid, 'user': usr, 'userd': ud, 'ts': unixtimesec(),
-        'rid': rid, 'room': roome, 'roomst': rd_roomst(rid) || {}};
+        'rid': rid, 'room': roome, 'roomst': rd_roomst(rid)};
     def wizard = cur{'ts'} < (usr{'wiz'}||0);
     if (!(wizard && eq(ss(cmd, 0, 1), '!')))
         logCmd(cmd, cur{'uid'}, cur{'rid'});
