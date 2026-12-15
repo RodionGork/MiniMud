@@ -5,7 +5,7 @@ input { width: 100%; background-color: #444; color: #3f3; font-family: monospace
 .machine img { width: 100% }
 .links { font-size: 70%; text-align: right; color: yellow }
 @media screen and (orientation: landscape) {
-  div{ width: 800px; margin: 3px auto; }
+  div{ max-width: 800px; margin: 3px auto; }
 }
 .x-H { font-weight: bold; color: white }
 .x-O { color: #3ff }
