@@ -18,7 +18,7 @@ function addDiv(cls, text) {
 }
 
 function scrollToBottom() {
-    document.body.scrollTo(0, document.body.scrollHeight - document.body.clientHeight);
+    input.scrollIntoView(false);
 }
 
 var commError = false;
