@@ -129,7 +129,7 @@ function cmdMatchAndAct(pat,cmd,act){
         params=eq(ss(paramstr,0,1),'!')?[ss(paramstr,1)]:split(' ',paramstr);
       }
       let hush=0;
-      if(eq(ss(act,0,1),'~')){
+      if(eq(ss(verb,0,1),'~')){
         hush=1;
         verb=ss(verb,1);
       }
