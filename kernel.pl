@@ -143,7 +143,7 @@ sub cmdMatchAndAct{ my ($pat,$cmd,$act)= @_;
         $params=streq(substr($paramstr,0,1),'!')?[substr($paramstr,1)]:asplit(' ',$paramstr);
       }
       my $hush=0;
-      if(streq(substr($act,0,1),'~')){
+      if(streq(substr($verb,0,1),'~')){
         $hush=1;
         $verb=substr($verb,1);
       }

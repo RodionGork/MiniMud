@@ -4,7 +4,7 @@ if [ "$1" != '' ]; then
 fi
 
 sources=(kernel.ez lang-ru.ez)
-rm _building.ez
+rm -f _building.ez
 for src in "${sources[@]}"; do
     echo "CMPL: $src"
     output=$(ez-code $src -$lang)
@@ -21,7 +21,7 @@ if [ $? != "0" ]; then
     echo "ERR when building combined: $output"
     exit 1;
 fi
-rm _building.ez
+rm -f _building.ez
 
 if [ $lang = 'js' ]; then
     echo "$output" > client/kernel.js
