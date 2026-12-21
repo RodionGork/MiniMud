@@ -1,3 +1,11 @@
+fn amendMsg_en(msg, flex) {
+    ret msg;
+}
+
+fn filterInput_en(s) {
+    ret trim(subst(s, '\s*\b(?:a|an|the)\b\s*', ' '));
+}
+
 def ves_ru = {'m': '', 'f': 'а', 'p': 'и',
     'sm': 'ся', 'sf': 'ась', 'sp': 'ись',
     'shm': 'ёл', 'shf': 'ла', 'shp': 'ли',
@@ -25,3 +33,6 @@ fn amendMsg_ru(msg, flex) {
     ret msg;
 }
 
+fn filterInput_ru(s) {
+    ret s;
+}

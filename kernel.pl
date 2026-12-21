@@ -7,13 +7,9 @@ require 'dbsql.pl';
 require 'utils.pl';
 require 'wizard.pl';
 
-my $amendMsgFunc = '';
-
-my $lang = $ENV{'MUD_LANG'} // '';
-if ($lang) {
-    $amendMsgFunc = 'amendMsg_' . $lang;
-}
-
+my $lang = $ENV{'MUD_LANG'} // 'en';
+my $amendMsgFunc = 'amendMsg_' . $lang;
+my $filterInputFunc = 'filterInput_' . $lang;
 use v5.16;use warnings;
 sub callname{(\&{$_[0]})->(@{$_[1]});}
 sub delkey{delete($_[0]->{$_[1]});}
@@ -40,6 +36,7 @@ my $timeScale=getenv('MUD_TIMESCALE',1);
 my $goSleepTime=300/$timeScale;
 my $goExpiredTime=600/$timeScale;
 my $maxObjInHands=2;
+my $cmdUnfiltered='';
 my $cur={};
 sub splitFill{ my ($sep,$str,$lim)= @_;
   my $res=asplit($sep,$str,$lim);
@@ -470,6 +467,8 @@ sub reportEvents{ my ($uid,$usr)= @_;
   return $res;
 }
 sub runCmd{ my ($uid,$cmd)= @_;
+  $cmdUnfiltered=$cmd;
+  $cmd=callname($filterInputFunc,[$cmd]);
   my ($verb,$tail)=@{splitFill(' ',$cmd,2)};
   my $usr=rd_user($uid);
   my $events=reportEvents($uid,$usr);
@@ -721,8 +720,8 @@ sub z_reset{
   wr_userdata($$cur{'uid'},'!del');
   return msg('userreset');
 }
-sub z_say{ my ($phrase)= @_;
-  $phrase=trim($phrase);
+sub z_say{
+  my $phrase=subst($cmdUnfiltered,'^\S+\s+','');
   my $lastchr=substr($phrase,-1);
   my $m=streq($lastchr,'?')?'asked':streq($lastchr,'!')?'excld':'said';
   return msga($m,[$phrase]);
@@ -799,6 +798,12 @@ sub z_ways{
   }
   return msga('ways',[ajoin(', ',hkeys($res))]);
 }
+sub amendMsg_en{ my ($msg,$flex)= @_;
+  return $msg;
+}
+sub filterInput_en{ my ($s)= @_;
+  return trim(subst($s,'\s*\b(?:a|an|the)\b\s*',' '));
+}
 my $ves_ru={'m'=>'','f'=>'а','p'=>'и','sm'=>'ся','sf'=>'ась','sp'=>'ись','shm'=>'ёл','shf'=>'ла','shp'=>'ли','zm'=>'','zf'=>'ла','zp'=>'ли',};
 sub verbEnding_ru{ my ($v,$flex)= @_;
   if(streq(substr($v,-1),'л')){
@@ -821,5 +826,8 @@ sub amendMsg_ru{ my ($msg,$flex)= @_;
     $i+=1;
   }
   return $msg;
+}
+sub filterInput_ru{ my ($s)= @_;
+  return $s;
 }
 1;

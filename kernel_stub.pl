@@ -7,10 +7,6 @@ require 'dbsql.pl';
 require 'utils.pl';
 require 'wizard.pl';
 
-my $amendMsgFunc = '';
-
-my $lang = $ENV{'MUD_LANG'} // '';
-if ($lang) {
-    $amendMsgFunc = 'amendMsg_' . $lang;
-}
-
+my $lang = $ENV{'MUD_LANG'} // 'en';
+my $amendMsgFunc = 'amendMsg_' . $lang;
+my $filterInputFunc = 'filterInput_' . $lang;

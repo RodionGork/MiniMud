@@ -4,7 +4,7 @@
 !cmd * drop\s+(\S+) @drop $1
 !cmd * give\s+(\S+)(?:\s+to)?\s+(\S+) @give $1 $2
 !cmd * (?:go\s+)?(n|s|e|w|ne|nw|se|sw|u|d|in|out) @walk $1
-!cmd * say\s+(\S.*) @say $1
+!cmd * say\s+.* @say
 !cmd * ways @ways
 !cmd * view @examine here
 !cmd * (?:x|exam(?:ine)?)\s+(?:my)?self @examine self

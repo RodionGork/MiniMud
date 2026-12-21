@@ -3,7 +3,7 @@ if [ "$1" != '' ]; then
   lang=$1
 fi
 
-sources=(kernel.ez lang-ru.ez)
+sources=(kernel.ez lang-spec.ez)
 rm -f _building.ez
 for src in "${sources[@]}"; do
     echo "CMPL: $src"

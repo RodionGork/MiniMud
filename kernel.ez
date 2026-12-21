@@ -4,6 +4,7 @@ def timeScale = getenv('MUD_TIMESCALE', 1);
 def goSleepTime = 300 / timeScale;
 def goExpiredTime = 600 / timeScale;
 def maxObjInHands = 2;
+def cmdUnfiltered = '';
 
 def cur = {};
 
@@ -392,6 +393,8 @@ fn reportEvents(uid, usr) {
 }
 
 fn runCmd(uid, cmd) {
+    cmdUnfiltered = cmd;
+    cmd = callname(filterInputFunc, [cmd]);
     def (verb, tail) = splitFill(' ', cmd, 2);
     def usr = rd_user(uid);
     def events = reportEvents(uid, usr);
@@ -638,8 +641,8 @@ fn z_reset() {
     ret msg('userreset');
 }
 
-fn z_say(phrase) {
-    phrase = trim(phrase);
+fn z_say() {
+    def phrase = subst(cmdUnfiltered, '^\S+\s+', '');
     def lastchr = ss(phrase, -1);
     def m = eq(lastchr, '?') ? 'asked' : eq(lastchr, '!') ? 'excld' : 'said';
     ret msga(m, [phrase]);

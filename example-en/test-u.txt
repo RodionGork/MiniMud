@@ -1,12 +1,13 @@
 ready
 look
 say Here is no hren!
-get hren
+get a hren
 exam ball
-get ball
+get the ball
+say I got the ball
 n
 say I have no baby!
 drop baby
-drop ball
+drop a ball
 myself Fine middle-aged person.
 exam myself
