@@ -9,8 +9,9 @@
 !cmd * view @examine here
 !cmd * (?:x|exam(?:ine)?)\s+(?:my)?self @examine self
 !cmd * (?:x|exam(?:ine)?)\s+(\S+) @examine $1
-!cmd * open\s+(\S+) @objState $1 0
-!cmd * close\s+(\S+) @objState $1 1
+!cmd * read\s+(\S+) [needClass read] @examine $1
+!cmd * open\s+(\S+) [needClass open] @objState $1 0
+!cmd * close\s+(\S+) [needClass close] @objState $1 1
 !cmd * ready Banzai! :)
 !cmd * pinch\s+(\S+) @social $1 pinched
 !cmd * kiss\s+(\S+) @social $1 kissed
@@ -39,6 +40,9 @@
 !msg noobj Here is nothing like that!
 !msg nodescr You see nothing special
 !msg noget You can't take this!
+!msg nocls-read This can't be read!
+!msg nocls-open This can't be opened!
+!msg nocls-close This can't be closed!
 !msg nocapacity Too many objects in hands already!
 !msg haveno You have nothing like that!
 !msg nouserhere You don't see such $1 here!
@@ -67,6 +71,8 @@
     and pink building on the right
 !obj ball heavy leather ball #s:start
 !odescr ball Almost regular polyhedron made of 32 leather polygons.
+!obj plaque:signpost,sign small signpost #s:start #noget #read
+!odescr plaque It reads "Beware Dragons!"
 !way start n prk.park
 !room yard School yard|Path stretches along the pink building from E to W
 !way start e?haveObj|prk.pass yard|passkey helps to pass the gates...
@@ -97,7 +103,7 @@
 !cmd tower enter\s+door But the door is closed!
 !cmd tower break\s+door [hereObj towerdoor=1] You break into door; @teleport towerin
 !cmd tower break\s+door But the door is open anyway...
-!obj towerdoor:door Door, wide open | Wooden door, closed #noget #s:tower #init:1
+!obj towerdoor:door Door, wide open | Wooden door, closed #noget #s:tower #init:1 #open #close
 !room towerin Inside Water Tower|Creaky iron staircase spirals up here. The only door leads outwards.
 !way towerin out tower
 !room pond Here is a small pond in the park. Small path winds south. #loner

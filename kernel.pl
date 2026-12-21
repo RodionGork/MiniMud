@@ -37,6 +37,7 @@ my $goSleepTime=300/$timeScale;
 my $goExpiredTime=600/$timeScale;
 my $maxObjInHands=2;
 my $cmdUnfiltered='';
+my $expectedClass=0;
 my $cur={};
 sub splitFill{ my ($sep,$str,$lim)= @_;
   my $res=asplit($sep,$str,$lim);
@@ -111,7 +112,7 @@ sub action{ my ($fname,$params,$matches)= @_;
   while($i<len($params)){
     my $v=$$params[$i];
     if(match($v,'^\$\d')){
-      $$params[$i]=$$matches[substr($v,1)-1];
+      $$params[$i]=$$matches[substr($v,1,1)-1];
     }
     $i+=1;
   }
@@ -123,6 +124,7 @@ sub cmdMatchAndAct{ my ($pat,$cmd,$act)= @_;
   if(!$m){
     return '';
   }
+  $expectedClass=0;
   if(streq(substr($act,0,1),'[')){
     my ($predicate,$tail)=@{splitFill(' ',substr($act,1),2)};
     my ($predargs,$act0)=@{asplit(']\s+',$tail,2)};
@@ -583,7 +585,8 @@ sub z_drop{ my ($objname)= @_;
   wr_roomst($$cur{'rid'},$$cur{'roomst'});
   return msga('drop',[$what]);
 }
-sub z_examine{ my ($what)= @_;
+sub z_examine{ my ($arg)= @_;
+  my ($what,$cls)=@{splitFill(':',$arg,2)};
   if(streq($what,'here')){
     my $rd=rd_roomdes($$cur{'rid'});
     return $rd?$rd:msg('nodescr');
@@ -603,6 +606,12 @@ sub z_examine{ my ($what)= @_;
   }
   if($oid){
     my $descr=rd_objdes($oid);
+    if($expectedClass){
+      my $proto=rd_obj($oid);
+      if(!haskey($expectedClass,$$proto{'f'})){
+        return msg('nocls-' . $expectedClass);
+      }
+    }
     return $descr?$descr:msg('nodescr');
   }
   my $ud=$$cur{'userd'};
@@ -698,11 +707,18 @@ sub z_inv{
 sub z_look{
   return look_int($$cur{'rid'},$$cur{'room'},$$cur{'roomst'},0);
 }
+sub z_needClass{ my ($args)= @_;
+  $expectedClass=$$args[0];
+  return 1;
+}
 sub z_objState{ my ($args)= @_;
   my ($target,$change)=@{$args};
   my ($msge,$what,$obje,$proto)=@{objFromRoom($target,0)};
   if(!$obje){
     return $msge;
+  }
+  if($expectedClass&&!haskey($expectedClass,$$proto{'f'})){
+    return msg('nocls-' . $expectedClass);
   }
   $$obje[1]=$change;
   $$obje[2]=$$proto{'d'}[$change];

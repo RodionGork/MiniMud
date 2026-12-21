@@ -5,6 +5,7 @@ def goSleepTime = 300 / timeScale;
 def goExpiredTime = 600 / timeScale;
 def maxObjInHands = 2;
 def cmdUnfiltered = '';
+def expectedClass = 0;
 
 def cur = {};
 
@@ -44,7 +45,7 @@ fn action(fname, params, matches) {
     while (i < len(params)) {
         def v = params[i];
         if (match(v, '^\$\d'))
-            params[i] = matches[ss($v, 1)-1];
+            params[i] = matches[ss($v, 1, 1)-1];
         i += 1;
     }
     updateUserTimestamp();
@@ -55,6 +56,7 @@ fn cmdMatchAndAct(pat, cmd, act) {
     def m = matchcap(cmd, '^(?i)' . pat . '$');
     if (!m)
         ret '';
+    expectedClass = 0;
     if (eq(ss(act, 0, 1), '[')) {
         def (predicate, tail) = splitFill(' ', ss(act, 1), 2);
         def (predargs, act0) = split(']\s+', tail, 2);
@@ -509,7 +511,8 @@ fn z_drop(objname) {
     ret msga('drop', [what]);
 }
 
-fn z_examine(what) {
+fn z_examine(arg) {
+    def (what, cls) = splitFill(':', arg, 2);
     if (eq(what, 'here')) {
         def rd = rd_roomdes(cur{'rid'});
         ret rd ? rd : msg('nodescr');
@@ -527,6 +530,11 @@ fn z_examine(what) {
     }
     if (oid) {
         def descr = rd_objdes(oid);
+        if (expectedClass) {
+            def proto = rd_obj(oid);
+            if (!haskey(expectedClass, proto{'f'}))
+                ret msg('nocls-' . expectedClass);
+        }
         ret descr ? descr : msg('nodescr');
     }
     def ud = cur{'userd'};
@@ -619,11 +627,18 @@ fn z_look() {
     ret look_int(cur{'rid'}, cur{'room'}, cur{'roomst'}, 0);
 }
 
+fn z_needClass(args) {
+    expectedClass = args[0];
+    ret 1;
+}
+
 fn z_objState(args) {
     def (target, change) = args;
     def (msge, what, obje, proto) = objFromRoom(target, 0);
     if (!obje)
         ret msge;
+    if (expectedClass && !haskey(expectedClass, proto{'f'}))
+        ret msg('nocls-' . expectedClass);
     obje[1] = change;
     obje[2] = proto{'d'}[change];
     wr_roomst(cur{'rid'}, cur{'roomst'});
