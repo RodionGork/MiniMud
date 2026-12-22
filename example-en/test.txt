@@ -9,9 +9,9 @@
 !cmd * view @examine here
 !cmd * (?:x|exam(?:ine)?)\s+(?:my)?self @examine self
 !cmd * (?:x|exam(?:ine)?)\s+(\S+) @examine $1
-!cmd * read\s+(\S+) [needClass read] @examine $1
-!cmd * open\s+(\S+) [needClass open] @objState $1 0
-!cmd * close\s+(\S+) [needClass close] @objState $1 1
+!cmd * read\s+(\S+) @~needClass read; @examine $1
+!cmd * open\s+(\S+) @~needClass open; @objState $1 0
+!cmd * close\s+(\S+) @~needClass close; @objState $1 1
 !cmd * ready Banzai! :)
 !cmd * pinch\s+(\S+) @social $1 pinched
 !cmd * kiss\s+(\S+) @social $1 kissed
@@ -103,7 +103,7 @@
 !cmd tower enter\s+door But the door is closed!
 !cmd tower break\s+door [hereObj towerdoor=1] You break into door; @teleport towerin
 !cmd tower break\s+door But the door is open anyway...
-!obj towerdoor:door Door, wide open | Wooden door, closed #noget #s:tower #init:1 #open #close
+!obj towerdoor:door Door (wide open) | Wooden door (closed) #noget #s:tower #init:1 #open #close
 !room towerin Inside Water Tower|Creaky iron staircase spirals up here. The only door leads outwards.
 !way towerin out tower
 !room pond Here is a small pond in the park. Small path winds south. #loner

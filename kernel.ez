@@ -627,8 +627,8 @@ fn z_look() {
     ret look_int(cur{'rid'}, cur{'room'}, cur{'roomst'}, 0);
 }
 
-fn z_needClass(args) {
-    expectedClass = args[0];
+fn z_needClass(cls) {
+    expectedClass = cls;
     ret 1;
 }
 

@@ -707,9 +707,9 @@ sub z_inv{
 sub z_look{
   return look_int($$cur{'rid'},$$cur{'room'},$$cur{'roomst'},0);
 }
-sub z_needClass{ my ($args)= @_;
-  $expectedClass=$$args[0];
-  return 1;
+sub z_needClass{ my ($cls)= @_;
+  $expectedClass=$cls;
+  return ' ';
 }
 sub z_objState{ my ($args)= @_;
   my ($target,$change)=@{$args};
