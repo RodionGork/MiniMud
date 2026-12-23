@@ -432,9 +432,9 @@ fn runCmd(uid, cmd) {
     if (wizard) {
         def first = ss(cmd, 0, 1);
         if (eq(first, '!'))
-            ret wizCmd(ss(cmd, 1));
+            ret wizCmd(ss(cmdUnfiltered, 1));
         if (eq(first, '/'))
-            ret inspect(cmd);
+            ret inspect(cmdUnfiltered);
     }
     ret events . msg('nocmd');
 }

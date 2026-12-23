@@ -511,10 +511,10 @@ sub runCmd{ my ($uid,$cmd)= @_;
   if($wizard){
     my $first=substr($cmd,0,1);
     if(streq($first,'!')){
-      return wizCmd(substr($cmd,1));
+      return wizCmd(substr($cmdUnfiltered,1));
     }
     if(streq($first,'/')){
-      return inspect($cmd);
+      return inspect($cmdUnfiltered);
     }
   }
   return $events . msg('nocmd');
@@ -709,7 +709,7 @@ sub z_look{
 }
 sub z_needClass{ my ($cls)= @_;
   $expectedClass=$cls;
-  return ' ';
+  return 1;
 }
 sub z_objState{ my ($args)= @_;
   my ($target,$change)=@{$args};
