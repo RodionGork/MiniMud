@@ -2,52 +2,30 @@
 <head>
   <meta charset="utf-8"/>
   <meta name="viewport" content="width=device-width, initial-scale=1, interactive-widget=resizes-content"/>
-  <title>MiniMUD</title>
+  <title>MiniMUD - single-player demos</title>
   <link rel="stylesheet" href="./common.css"/>
 </head>
 <body>
+<center>
 
-<div class="machine">
-  <b>Добро пожаловать в Сказку!</b>
-  <br/>
-  Я буду вашими "глазами" - стану сообщать, что происходит вокруг - а вы вводите
-  команды и указывайте мне, что делать. Попробуйте ввести что-нибудь и
-  нажать "ввод"...
-</div>
+<h1 class="white">MiniMUD - simple demos</h1>
 
-<div>
-  <input type="text" id="command" placeholder="your command, master:"/>
-</div>
+<p><i>Here you can try single-player demo-games for MiniMUD project (which is
+  mainly designed for multiplayer game).</i></p>
 
-<script>
-function getenv(key, def) {
-    return def;
-}
-function kvget(key) {
-    return kv[key];
-}
-function kvset(k, v) {
-    kv[k] = v;
-}
-function unixtimesec() {
-    return Math.floor(new Date().getTime() / 1000);
-}
-function logCmd() {
-}
-let amendMsgFunc = 'amendMsg_ru';
-</script>
-<script src="./world-ru.js"></script>
-<script src="./kernel.js"></script>
-<script src="./common.js"></script>
-<script>
-sendCmd = function(cmd) {
-    nextEventCheck = new Date().getTime() + chkevtToBase + Math.round(Math.random() * chkevtToVar);
-    try {
-        respond(runCmd('uzer', cmd));
-    } catch (e) {
-        respond('ERROR: ' + e);
-    }
-}
-</script>
+<h3 class="x-y">By the Yellow-Brick Road</h3>
+
+<p><a href="./game-en.html">English Version</a></p>
+
+<h3 class="x-y">По Дороге из Жёлтого Кирпича</h3>
+
+<p><a href="./game-ru.html">Русская Версия</a></p>
+
+<p>&mdash;&mdash;&mdash;&mdash;</p>
+
+<p class="white">Github Project:
+<a href="https://github.com/rodiongork/MiniMud">https://github.com/rodiongork/MiniMud</a>
+</p>
+
 </body>
 </html>

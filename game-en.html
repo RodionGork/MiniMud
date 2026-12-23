@@ -1,0 +1,53 @@
+<html>
+<head>
+  <meta charset="utf-8"/>
+  <meta name="viewport" content="width=device-width, initial-scale=1, interactive-widget=resizes-content"/>
+  <title>By the Yellow-Brick Road - MiniMUD</title>
+  <link rel="stylesheet" href="./common.css"/>
+</head>
+<body>
+
+<div class="machine">
+  <b class="white">Welcome to the Fairytale!</b>
+  <br/>
+  I'll be your eyes - and shall be telling you what is going on - and you,
+  please, direct me with commands. Try to enter something and press "enter"...
+</div>
+
+<div>
+  <input type="text" id="command" placeholder="your command, master:"/>
+</div>
+
+<script>
+function getenv(key, def) {
+    return def;
+}
+function kvget(key) {
+    return kv[key];
+}
+function kvset(k, v) {
+    kv[k] = v;
+}
+function unixtimesec() {
+    return Math.floor(new Date().getTime() / 1000);
+}
+function logCmd() {
+}
+let filterInputFunc = 'filterInput_en';
+let amendMsgFunc = 'amendMsg_en';
+</script>
+<script src="./world-en.js"></script>
+<script src="./kernel.js"></script>
+<script src="./common.js"></script>
+<script>
+sendCmd = function(cmd) {
+    nextEventCheck = new Date().getTime() + chkevtToBase + Math.round(Math.random() * chkevtToVar);
+    try {
+        respond(runCmd('uzer', cmd));
+    } catch (e) {
+        respond('ERROR: ' + e);
+    }
+}
+</script>
+</body>
+</html>

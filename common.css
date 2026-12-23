@@ -1,5 +1,6 @@
 html { overflow: auto }
 body {font-family: sans-serif; background-color: #000; color: #aaa; height: auto; overflow: auto }
+.white {color: white}
 input { width: 100%; background-color: #444; color: #3f3; font-family: monospace; font-weight: bold; border-radius: 5px; padding: 5px; }
 .useract { color: #7fa; font-weight: bold; padding-bottom: 0.4em }
 .machine { padding-bottom: 0.7em }

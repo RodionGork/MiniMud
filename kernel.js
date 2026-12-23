@@ -26,6 +26,8 @@ let timeScale=getenv('MUD_TIMESCALE',1);
 let goSleepTime=300/timeScale;
 let goExpiredTime=600/timeScale;
 let maxObjInHands=2;
+let cmdUnfiltered='';
+let expectedClass=0;
 let cur={};
 function splitFill(sep,str,lim){
   let res=split(sep,str,lim);
@@ -100,7 +102,7 @@ function action(fname,params,matches){
   while(i<len(params)){
     let v=params[i];
     if(match(v, String.raw`^\$\d`)){
-      params[i]=matches[ss(v,1)-1];
+      params[i]=matches[ss(v,1,1)-1];
     }
     i+=1;
   }
@@ -112,6 +114,7 @@ function cmdMatchAndAct(pat,cmd,act){
   if(!m){
     return '';
   }
+  expectedClass=0;
   if(eq(ss(act,0,1),'[')){
     let [predicate,tail]=splitFill(' ',ss(act,1),2);
     let [predargs,act0]=split( String.raw`]\s+`,tail,2);
@@ -456,6 +459,8 @@ function reportEvents(uid,usr){
   return res;
 }
 function runCmd(uid,cmd){
+  cmdUnfiltered=cmd;
+  cmd=callname(filterInputFunc,[cmd]);
   let [verb,tail]=splitFill(' ',cmd,2);
   let usr=rd_user(uid);
   let events=reportEvents(uid,usr);
@@ -496,10 +501,10 @@ function runCmd(uid,cmd){
   if(wizard){
     let first=ss(cmd,0,1);
     if(eq(first,'!')){
-      return wizCmd(ss(cmd,1));
+      return wizCmd(ss(cmdUnfiltered,1));
     }
     if(eq(first,'/')){
-      return inspect(cmd);
+      return inspect(cmdUnfiltered);
     }
   }
   return events+msg('nocmd');
@@ -570,7 +575,8 @@ function z_drop(objname){
   wr_roomst(cur['rid'],cur['roomst']);
   return msga('drop',[what]);
 }
-function z_examine(what){
+function z_examine(arg){
+  let [what,cls]=splitFill(':',arg,2);
   if(eq(what,'here')){
     let rd=rd_roomdes(cur['rid']);
     return rd?rd:msg('nodescr');
@@ -590,6 +596,12 @@ function z_examine(what){
   }
   if(oid){
     let descr=rd_objdes(oid);
+    if(expectedClass){
+      let proto=rd_obj(oid);
+      if(!haskey(expectedClass,proto['f'])){
+        return msg('nocls-'+expectedClass);
+      }
+    }
     return descr?descr:msg('nodescr');
   }
   let ud=cur['userd'];
@@ -685,11 +697,18 @@ function z_inv(){
 function z_look(){
   return look_int(cur['rid'],cur['room'],cur['roomst'],0);
 }
+function z_needClass(cls){
+  expectedClass=cls;
+  return 1;
+}
 function z_objState(args){
   let [target,change]=args;
   let [msge,what,obje,proto]=objFromRoom(target,0);
   if(!obje){
     return msge;
+  }
+  if(expectedClass&&!haskey(expectedClass,proto['f'])){
+    return msg('nocls-'+expectedClass);
   }
   obje[1]=change;
   obje[2]=proto['d'][change];
@@ -707,8 +726,8 @@ function z_reset(){
   wr_userdata(cur['uid'],'!del');
   return msg('userreset');
 }
-function z_say(phrase){
-  phrase=trim(phrase);
+function z_say(){
+  let phrase=subst(cmdUnfiltered, String.raw`^\S+\s+`,'');
   let lastchr=ss(phrase,-1);
   let m=eq(lastchr,'?')?'asked':eq(lastchr,'!')?'excld':'said';
   return msga(m,[phrase]);
@@ -785,6 +804,12 @@ function z_ways(){
   }
   return msga('ways',[join(', ',Object.keys(res))]);
 }
+function amendMsg_en(msg,flex){
+  return msg;
+}
+function filterInput_en(s){
+  return trim(subst(s, String.raw`\s*\b(?:a|an|the)\b\s*`,' '));
+}
 let ves_ru={'m':'','f':'а','p':'и','sm':'ся','sf':'ась','sp':'ись','shm':'ёл','shf':'ла','shp':'ли','zm':'','zf':'ла','zp':'ли',};
 function verbEnding_ru(v,flex){
   if(eq(ss(v,-1),'л')){
@@ -807,4 +832,7 @@ function amendMsg_ru(msg,flex){
     i+=1;
   }
   return msg;
+}
+function filterInput_ru(s){
+  return s;
 }
