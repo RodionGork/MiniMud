@@ -4,7 +4,19 @@ Conceived as a school game this multi-user text-quest has simple web-interface,
 optimized for mobile devices, but also has
 a command-line client to facilitate testing. Work in progress for now.
 
+"Engine" is written in dedicated language
+[**ez-code**](https://github.com/rodiongork/ez-code) which transpiles either
+to `Perl` for multi-user version of the game, to be run on server - or to
+`JavaScript`, allowing single-player game (and "sandbox" for creating new zones).
+
+In both cases user interacts with the game simply via browser.
+
+Live demo (single-player in-browser version): 
+[https://rodiongork.github.io/MiniMud](https://rodiongork.github.io/MiniMud)
+
 ### World description syntax
+
+_Inspired initially by [MUD1](https://github.com/PDP-10/MUD1) declarative syntax._
 
 Currently syntax is not very consistent, parts of the commands are separated by
 spaces (the last part could contain spaces itself - usually description) and
