@@ -205,7 +205,7 @@ wizpwd Pl0ugh!
 !odescr ogrewell The well looks horrible, you hardly made yourself to approach it and look into - and drew back
   in fear! But there are no other choices... perhaps, anyway, jump into it?
 !cmd ogrekitchen2 jump You jumped several times at one place. Funny. But let's rather get out of here!
-!cmd ogrekitchen2 jump\s+into\s+well You even had no time to get afraid - before you splashed into dirty water.
+!cmd ogrekitchen2 jump\s+in(?:to)?\s+well You even had no time to get afraid - before you splashed into dirty water.
   You swam for a few minutes, keeping at the surface and trying not to die of the horrible smell. Eventually you found
   yourself outside, in the moat. Crawled up onto the brink... And suddenly heard thundering voice: %:xBa-ga-rrah!
   That's smart! Anyway I didn't want to eat such a... Ba-ga-rrah! Return to road. And here is a gift for you...
@@ -240,10 +240,18 @@ wizpwd Pl0ugh!
 !odescr villina Nice old Lady clad in a robe of white with the pattern of small golden stars. Perhaps, greet her too?
 !obj villinabook:book,tome,volume Large Book is laid open before Villina #noget #s:villina
 !odescr villinabook Looking at this Foliant you shrug with terror - anticipating some grammar lesson...
+!obj table picnic table #noget #s:villina
+!odescr table Little table with some food, tea, salt, sugar etc. If you need anything - perhaps, ask Villina about it. 
 !cmd villina greet(?:\s+villina)? [haveObj ogremedal] Villina smiled again and said unto you:
   "Welcome! It looks you did everything right! Well, so it is, for now, the end of our test fairytale :)
 !cmd villina greet(?:\s+villina)? Villina smiled disapprovingly: So you treaded the path, but decided not
   to take risks, as I see... This won't do! Go back, visit the Castle - and bring here the proof of your bravery!
+!obj saltpot:salt,bottle small bottle with salt #nodrop
+!odescr saltpot https://i.imgur.com/USPStdF.png
+!cmd villina ask\s+villina\s+(?:for|about)\s+salt [haveObj saltpot] But you already have some!
+!cmd villina ask\s+villina\s+(?:for|about)\s+salt [haveObj ogremedal] Villina smiled and gave you small vial with salt; @grant saltpot
+!cmd villina ask\s+villina\s+(?:for|about)\s+salt Villina laughed and said: %:c"It's not a time to dine yet!":%
+!cmd villina ask\s+.* Whom do you want to ask and about what? Say it plainly!
 
 !saveclear world-en.js
 quit
